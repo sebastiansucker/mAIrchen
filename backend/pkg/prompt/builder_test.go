@@ -133,7 +133,7 @@ func TestBuildPrompt_WithoutStil(t *testing.T) {
 
 func TestKlasse12Grundwortschatz(t *testing.T) {
 	// Execute
-	content := klasse12Grundwortschatz()
+	content := Klasse12Grundwortschatz()
 
 	// Assert
 	if len(content) == 0 {
@@ -149,8 +149,8 @@ func TestKlasse12Grundwortschatz(t *testing.T) {
 	}
 
 	// Calling again must return the identical cached value.
-	if again := klasse12Grundwortschatz(); again != content {
-		t.Error("Expected klasse12Grundwortschatz to return the cached value on repeated calls")
+	if again := Klasse12Grundwortschatz(); again != content {
+		t.Error("Expected Klasse12Grundwortschatz to return the cached value on repeated calls")
 	}
 }
 
