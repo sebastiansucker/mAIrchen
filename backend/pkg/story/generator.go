@@ -13,6 +13,7 @@ import (
 	"github.com/sashabaranov/go-openai"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/analysis"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/config"
+	"github.com/sebastiansucker/mAIrchen/backend/pkg/data"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/prompt"
 )
 
@@ -36,15 +37,17 @@ type StreamCallbacks struct {
 
 // Generator handles story generation
 type Generator struct {
-	config  *config.Config
-	gwsDict map[string]string
+	config    *config.Config
+	gwsDict   map[string]string // Klasse 3/4: whole list, 3/4 builds on 1/2
+	gwsDict12 map[string]string // Klasse 1/2 section only
 }
 
 // NewGenerator creates a new story generator
 func NewGenerator(cfg *config.Config) *Generator {
 	return &Generator{
-		config:  cfg,
-		gwsDict: analysis.ExtractGrundwortschatzWords(),
+		config:    cfg,
+		gwsDict:   analysis.ExtractGrundwortschatzWords(data.GrundwortschatzContent),
+		gwsDict12: analysis.ExtractGrundwortschatzWords(prompt.Klasse12Grundwortschatz()),
 	}
 }
 
@@ -124,8 +127,13 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 
 	fmt.Printf("API Response - Tokens: %d, Zeichen: %d\n", tokensUsed, len(storyText))
 
-	// Find Grundwortschatz words
-	gwsWords := analysis.FindGrundwortschatzInText(storyText, g.gwsDict)
+	// Find Grundwortschatz words, against the same list the prompt used, and
+	// without the decorative footer ("Ende" is not a word the child read).
+	gwsDict := g.gwsDict
+	if req.Klassenstufe == "12" {
+		gwsDict = g.gwsDict12
+	}
+	gwsWords := analysis.FindGrundwortschatzInText(strings.TrimSuffix(storyText, endeFooter), gwsDict)
 
 	generationTime := time.Since(startTime).Seconds()
 
@@ -257,16 +265,11 @@ func (p *streamParser) flushLine(hadNewline bool) {
 
 	if endeLineRegexp.MatchString(line) {
 		p.endeFound = true
-		// The footer must go through the same path (fullStory + OnChunk) as
-		// regular body text: fullStory is what gets scanned for Grundwortschatz
-		// words, and OnChunk is what the frontend actually displays. Appending
-		// to fullStory alone without also emitting it as a chunk would let the
-		// backend report words (like "Ende" itself) that were never shown to
-		// the reader, so the "words you practiced" list would list words a
-		// reader never saw highlighted.
-		footer := "\n\n" + strings.Repeat(" ", 25) + " ★ ENDE ★ " + strings.Repeat(" ", 25)
-		p.fullStory.WriteString(footer)
-		p.cb.OnChunk(footer)
+		// The footer goes into fullStory and OnChunk alike, so Content matches
+		// what the reader saw; Generate trims it again before the
+		// Grundwortschatz scan.
+		p.fullStory.WriteString(endeFooter)
+		p.cb.OnChunk(endeFooter)
 		return
 	}
 
@@ -295,6 +298,8 @@ func (p *streamParser) finish() {
 		p.flushLine(false)
 	}
 }
+
+var endeFooter = "\n\n" + strings.Repeat(" ", 25) + " ★ ENDE ★ " + strings.Repeat(" ", 25)
 
 var endeLineRegexp = regexp.MustCompile(`(?i)^\s*ENDE\s*$`)
 

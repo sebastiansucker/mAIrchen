@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -429,6 +430,30 @@ func TestGenerate_ReturnsParsedStory(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("expected 'Hase' among the Grundwortschatz matches, got %v", generated.Grundwortschatz)
+	}
+}
+
+func TestGenerate_GrundwortschatzMatchesGradeAndSkipsFooter(t *testing.T) {
+	// "plötzlich" is a Klasse 3/4 word, "sieht" a listed form of "sehen" (1/2).
+	text := "TITEL: Igel\nPlötzlich sieht der Igel.\nENDE\n"
+
+	for grade, want := range map[string][]string{
+		"12": {"Igel", "sehen"},
+		"34": {"Igel", "plötzlich", "sehen"},
+	} {
+		server := sseServer(t, append(contentFrames(text), "[DONE]"), nil)
+		generated, err := NewGenerator(testConfig(server.URL)).Generate(
+			context.Background(),
+			prompt.StoryRequest{Thema: "Mut", Laenge: 5, Klassenstufe: grade},
+			StreamCallbacks{OnTitle: func(string) {}, OnChunk: func(string) {}},
+		)
+		if err != nil {
+			t.Fatalf("grade %s: expected the generation to succeed, got %v", grade, err)
+		}
+		// "Ende" only appears in the decorative footer, so it must not count.
+		if !reflect.DeepEqual(generated.Grundwortschatz, want) {
+			t.Errorf("grade %s: expected %v, got %v", grade, want, generated.Grundwortschatz)
+		}
 	}
 }
 

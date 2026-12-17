@@ -13,6 +13,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/analysis"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/config"
+	"github.com/sebastiansucker/mAIrchen/backend/pkg/data"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/prompt"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/story"
 )
@@ -154,7 +155,7 @@ func main() {
 
 	// Run tests
 	allResults := make([]ModelResults, 0)
-	gwsDict := analysis.ExtractGrundwortschatzWords()
+	gwsDict := analysis.ExtractGrundwortschatzWords(data.GrundwortschatzContent)
 
 	for _, modelConfig := range modelConfigs {
 		log.Printf("\n%s\n", strings.Repeat("=", 60))

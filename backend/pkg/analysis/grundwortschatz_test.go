@@ -4,11 +4,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/sebastiansucker/mAIrchen/backend/pkg/data"
 )
 
 func TestExtractGrundwortschatzWords(t *testing.T) {
 	// Execute
-	words := ExtractGrundwortschatzWords()
+	words := ExtractGrundwortschatzWords(data.GrundwortschatzContent)
 
 	// Assert
 	if len(words) == 0 {
@@ -43,6 +45,29 @@ func TestExtractGrundwortschatzWords(t *testing.T) {
 		if word, exists := words[article]; exists {
 			t.Errorf("Did not expect article %q to be extracted as a word, got %q", article, word)
 		}
+	}
+}
+
+func TestExtractGrundwortschatzWords_FormsInParentheses(t *testing.T) {
+	words := ExtractGrundwortschatzWords(data.GrundwortschatzContent)
+
+	// Forms that don't start with the head word map back to it.
+	for form, head := range map[string]string{
+		"sieht":  "sehen",     // sehen (sieht, sah)
+		"wacht":  "aufwachen", // aufwachen (wacht auf, ...)
+		"äpfel":  "Apfel",     // der Apfel (Äpfel)
+		"freude": "freuen",    // freuen (die Freude)
+		"hund":   "Hund",      // head words still map to themselves
+	} {
+		if got := words[form]; got != head {
+			t.Errorf("expected %q -> %q, got %q", form, head, got)
+		}
+	}
+
+	// Only the given content counts: the Klasse 1/2 section has no 3/4 words.
+	klasse12 := data.GrundwortschatzContent[:strings.Index(data.GrundwortschatzContent, "Jahrgangsstufen 3 und 4")]
+	if _, ok := ExtractGrundwortschatzWords(klasse12)["plötzlich"]; ok {
+		t.Error("expected the 3/4 word 'plötzlich' to be missing from the 1/2 section")
 	}
 }
 
@@ -206,7 +231,7 @@ func TestFindGrundwortschatzInText_NoDuplicates(t *testing.T) {
 // guarding against regressions like comparing every token against every
 // dictionary entry instead of looking up prefixes directly (see issue #46).
 func BenchmarkFindGrundwortschatzInText(b *testing.B) {
-	gwsDict := ExtractGrundwortschatzWords()
+	gwsDict := ExtractGrundwortschatzWords(data.GrundwortschatzContent)
 	text := strings.Repeat(
 		"Der kleine Hund lief mit der Katze durch den Wald und über die Wiese zum Haus, "+
 			"wo die Sonne schien und ein Vogel fröhlich sang, während Mutter und Vater "+

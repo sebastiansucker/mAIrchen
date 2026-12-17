@@ -32,7 +32,7 @@ func BuildPrompt(req StoryRequest) (string, string) {
 		schwierigkeit = "sehr einfach mit kurzen Sätzen und einfachen Wörtern"
 		
 		// Extract Klasse 1-2 section
-		grundwortschatz = klasse12Grundwortschatz()
+		grundwortschatz = Klasse12Grundwortschatz()
 	} else {
 		minWords = req.Laenge * 80
 		maxWords = req.Laenge * 120
@@ -86,11 +86,11 @@ var (
 	klasse12Content     string
 )
 
-// klasse12Grundwortschatz returns the Grundwortschatz section for
+// Klasse12Grundwortschatz returns the Grundwortschatz section for
 // Klassenstufe 1/2. data.GrundwortschatzContent is embedded at compile
 // time and never changes at runtime, so the split is computed once and
 // cached instead of being redone on every request.
-func klasse12Grundwortschatz() string {
+func Klasse12Grundwortschatz() string {
 	klasse12ContentOnce.Do(func() {
 		klasse12Content = data.GrundwortschatzContent
 		if idx := strings.Index(data.GrundwortschatzContent, klasse34Separator); idx > 0 {

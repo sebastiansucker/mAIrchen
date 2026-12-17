@@ -5,25 +5,46 @@ import (
 	"sort"
 	"strings"
 	"unicode"
-
-	"github.com/sebastiansucker/mAIrchen/backend/pkg/data"
 )
 
-// ExtractGrundwortschatzWords extracts words from the Grundwortschatz file
-// Returns a map where keys are lowercase words and values are the correctly capitalized versions
-func ExtractGrundwortschatzWords() map[string]string {
+// ExtractGrundwortschatzWords extracts the words from the given
+// Grundwortschatz markdown (all of data.GrundwortschatzContent, or just the
+// Klasse 1/2 section). Returns a map where keys are lowercase words and
+// values are the correctly capitalized head words. Word forms listed in
+// parentheses ("sehen (sieht, sah)", "der Apfel (Äpfel)") are added as extra
+// keys pointing to their head word, because conjugated or umlauted forms
+// don't start with the head word and would otherwise never match.
+func ExtractGrundwortschatzWords(content string) map[string]string {
 	gwsDict := make(map[string]string)
-	re := regexp.MustCompile(`(?m)^\s*-\s+(?:(?:der|die|das)\s+)?(\S+)`)
+	aliases := make(map[string]string)
+	re := regexp.MustCompile(`(?m)^\s*-\s+(?:(?:der|die|das)\s+)?(\S+)(?:[^(]*\(([^)]*)\))?`)
 
-	lines := strings.Split(data.GrundwortschatzContent, "\n")
-	for _, line := range lines {
+	for _, line := range strings.Split(content, "\n") {
 		matches := re.FindStringSubmatch(line)
-		if len(matches) > 1 {
-			word := matches[1]
-			gwsDict[strings.ToLower(word)] = word
+		if len(matches) < 2 {
+			continue
+		}
+		word := matches[1]
+		gwsDict[strings.ToLower(word)] = word
+		// "wacht auf, wachte auf; die Freude" -> "wacht", "wachte", "Freude"
+		for _, form := range strings.FieldsFunc(matches[2], func(r rune) bool { return r == ',' || r == ';' }) {
+			fields := strings.Fields(form)
+			if len(fields) > 1 && (fields[0] == "der" || fields[0] == "die" || fields[0] == "das") {
+				fields = fields[1:]
+			}
+			if len(fields) > 0 {
+				aliases[strings.ToLower(fields[0])] = word
+			}
 		}
 	}
-	
+
+	// Head words win over forms of other entries ("die Ampel" vs. a form "Ampel").
+	for alias, word := range aliases {
+		if _, ok := gwsDict[alias]; !ok {
+			gwsDict[alias] = word
+		}
+	}
+
 	return gwsDict
 }
 
