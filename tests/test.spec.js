@@ -348,6 +348,32 @@ test.describe('mAIrchen PWA', () => {
     }
   });
 
+  test('the update notice reloads the page', async ({ page }) => {
+    // Fake an already activated update: sw.js skips waiting on its own, so no
+    // controllerchange event follows the click any more.
+    await page.addInitScript(() => {
+      const worker = Object.assign(new EventTarget(), { state: 'installed', postMessage() {} });
+      const registration = Object.assign(new EventTarget(), { installing: worker });
+      const container = Object.assign(new EventTarget(), {
+        controller: {},
+        register: async () => {
+          setTimeout(() => {
+            registration.dispatchEvent(new Event('updatefound'));
+            worker.dispatchEvent(new Event('statechange'));
+          }, 50);
+          return registration;
+        },
+      });
+      Object.defineProperty(navigator, 'webdriver', { get: () => false });
+      Object.defineProperty(navigator, 'serviceWorker', { get: () => container });
+    });
+    await page.goto('http://localhost:80');
+    await page.evaluate(() => { window.__beforeReload = true; });
+
+    await page.click('.sw-update-notice-btn');
+    await page.waitForFunction(() => !window.__beforeReload, null, { timeout: 5000 });
+  });
+
   test('the app shell keeps working offline once installed', async ({ browser }) => {
     // sw-register.js skips registration when navigator.webdriver is set, so
     // that the rest of the E2E suite never runs against a cached app shell
