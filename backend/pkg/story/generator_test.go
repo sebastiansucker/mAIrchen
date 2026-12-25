@@ -143,6 +143,38 @@ func TestStreamParser_MissingTitel(t *testing.T) {
 	}
 }
 
+func TestStreamParser_FallbackTitleFromFirstLine(t *testing.T) {
+	prose := strings.Repeat("Balduin war kein gewöhnlicher Pinguin. ", 8)
+	tests := []struct{ name, input, title, body string }{
+		{"plain title line", "Die große Suche von Balduin\n\n" + prose, "Die große Suche von Balduin", prose},
+		{"markdown heading", "\n# **Die große Suche**\n" + prose, "Die große Suche", prose},
+		{"short story below the buffer limit", "Der Hase\nEr lief.\n", "Der Hase", "Er lief."},
+		// Byte 200 is a space: it must survive the switch from title to body.
+		{"space at the buffer limit", "Titel\n" + strings.Repeat("x", 193) + " wort\n", "Titel", strings.Repeat("x", 193) + " wort"},
+		{"only one unpunctuated line", "Der Hase schläft\n", "Ohne Titel", "Der Hase schläft"},
+		{"first line is a sentence", "Es war einmal ein Hase.\n" + prose, "Ohne Titel", "Es war einmal ein Hase.\n" + prose},
+		{"first line is dialogue", "„Wer ist da?“\n" + prose, "Ohne Titel", "„Wer ist da?“\n" + prose},
+		{"first line too long", strings.Repeat("wort ", 20) + "\n" + prose, "Ohne Titel", strings.Repeat("wort ", 20) + "\n" + prose},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var titles []string
+			p := newStreamParser(StreamCallbacks{
+				OnTitle: func(s string) { titles = append(titles, s) },
+				OnChunk: func(string) {},
+			})
+			feedFragments(p, tt.input)
+
+			if len(titles) != 1 || titles[0] != tt.title {
+				t.Errorf("expected title %q exactly once, got %q", tt.title, titles)
+			}
+			if got := strings.TrimSpace(p.fullStory.String()); got != strings.TrimSpace(tt.body) {
+				t.Errorf("expected body %q, got %q", tt.body, got)
+			}
+		})
+	}
+}
+
 func TestStreamParser_MarkdownStrippedPerLine(t *testing.T) {
 	var chunks []string
 	p := newStreamParser(StreamCallbacks{
@@ -624,6 +656,43 @@ func TestGenerate_ReturnsErrorWhenStreamBreaksMidway(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "stream interrupted") {
 		t.Errorf("expected a stream interruption error, got %v", err)
+	}
+}
+
+func TestGenerate_ReturnsErrorForUnusableStory(t *testing.T) {
+	finish := func(reason string) string {
+		return `{"choices":[{"index":0,"delta":{},"finish_reason":"` + reason + `"}]}`
+	}
+	tests := []struct {
+		name, text, reason string
+		wantTitles         int
+	}{
+		{"truncated by token limit", "TITEL: T\nDer Hase lief und", "length", 1},
+		{"no text at all", "", "stop", 0},
+		{"only title and ENDE", "TITEL: T\nENDE\n", "stop", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frames := append(contentFrames(tt.text), finish(tt.reason), usageFrame(8000), "[DONE]")
+			server := sseServer(t, frames, nil)
+
+			titles := 0
+			generated, err := NewGenerator(testConfig(server.URL)).Generate(
+				context.Background(),
+				prompt.StoryRequest{Thema: "Mut", Laenge: 5, Klassenstufe: "12"},
+				StreamCallbacks{OnTitle: func(string) { titles++ }, OnChunk: func(string) {}},
+			)
+			if err == nil {
+				t.Fatal("expected an error for an unusable story")
+			}
+			// The caller needs the token count: the provider bills it anyway.
+			if generated == nil || generated.TokensUsed != 8000 {
+				t.Errorf("expected the used tokens alongside the error, got %+v", generated)
+			}
+			if titles != tt.wantTitles {
+				t.Errorf("expected %d title events, got %d", tt.wantTitles, titles)
+			}
+		})
 	}
 }
 

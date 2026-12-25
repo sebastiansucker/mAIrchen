@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/sashabaranov/go-openai"
 	"github.com/sebastiansucker/mAIrchen/backend/pkg/analysis"
@@ -56,8 +57,15 @@ func NewGenerator(cfg *config.Config) *Generator {
 // the story body (the model didn't follow the requested format).
 const titleBufferLimit = 200
 
+// maxFallbackTitleLen is how long (in runes) an unmarked first line may be to
+// still count as the title.
+const maxFallbackTitleLen = 80
+
 // Generate creates a story based on the given request, streaming the title
 // and body text to the given callbacks as it arrives from the LLM.
+// If the model answered but the story is truncated or empty, it returns an
+// error together with a Story that only carries TokensUsed, because those
+// tokens are billed anyway.
 func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb StreamCallbacks) (*Story, error) {
 	startTime := time.Now()
 
@@ -100,6 +108,7 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 
 	parser := newStreamParser(cb)
 	tokensUsed := 0
+	truncated := false
 
 	for {
 		resp, recvErr := stream.Recv()
@@ -118,12 +127,22 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 			continue
 		}
 
+		if resp.Choices[0].FinishReason == openai.FinishReasonLength {
+			truncated = true
+		}
 		parser.feed(resp.Choices[0].Delta.Content)
+	}
+	if truncated {
+		return &Story{TokensUsed: tokensUsed}, errors.New("story truncated: token limit reached")
 	}
 	parser.finish()
 
 	title := parser.title
 	storyText := parser.fullStory.String()
+	body := strings.TrimSuffix(storyText, endeFooter)
+	if strings.TrimSpace(body) == "" {
+		return &Story{TokensUsed: tokensUsed}, errors.New("model returned an empty story")
+	}
 
 	fmt.Printf("API Response - Tokens: %d, Zeichen: %d\n", tokensUsed, len(storyText))
 
@@ -133,7 +152,7 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 	if req.Klassenstufe == "12" {
 		gwsDict = g.gwsDict12
 	}
-	gwsWords := analysis.FindGrundwortschatzInText(strings.TrimSuffix(storyText, endeFooter), gwsDict)
+	gwsWords := analysis.FindGrundwortschatzInText(body, gwsDict)
 
 	generationTime := time.Since(startTime).Seconds()
 
@@ -232,13 +251,31 @@ func (p *streamParser) tryResolveTitle() (string, bool) {
 	}
 
 	if len(buf) >= titleBufferLimit {
-		p.title = "Ohne Titel"
-		p.titleResolved = true
-		p.cb.OnTitle(p.title)
-		return buf, true
+		return p.resolveFallbackTitle(), true
 	}
 
 	return "", false
+}
+
+// resolveFallbackTitle picks a title from a buffer without a "TITEL:" marker
+// and returns the remaining body. Models sometimes drop the marker but still
+// start with the title: a short first line without closing punctuation.
+func (p *streamParser) resolveFallbackTitle() string {
+	buf := p.titleBuf.String()
+	p.title = "Ohne Titel"
+	p.titleResolved = true
+
+	body := buf
+	if first, rest, found := strings.Cut(strings.TrimLeft(buf, " \t\r\n"), "\n"); found && strings.TrimSpace(rest) != "" {
+		line := strings.TrimSpace(strings.TrimLeft(removeMarkdownFormatting(first), "# "))
+		if line != "" && utf8.RuneCountInString(line) <= maxFallbackTitleLen &&
+			strings.TrimRight(line, ".!?:;,…\"“”«»") == line {
+			p.title, body = line, rest
+		}
+	}
+
+	p.cb.OnTitle(p.title)
+	return body
 }
 
 func (p *streamParser) feedBody(fragment string) {
@@ -288,10 +325,10 @@ func (p *streamParser) flushLine(hadNewline bool) {
 // title if none was ever found, and flushes any trailing partial line.
 func (p *streamParser) finish() {
 	if !p.titleResolved {
-		p.title = "Ohne Titel"
-		p.titleResolved = true
-		p.cb.OnTitle(p.title)
-		p.feedBody(p.titleBuf.String())
+		if strings.TrimSpace(p.titleBuf.String()) == "" {
+			return // nothing received: no title, so the UI shows only the error
+		}
+		p.feedBody(p.resolveFallbackTitle())
 	}
 
 	if p.lineBuf.Len() > 0 {

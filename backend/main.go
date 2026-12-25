@@ -471,6 +471,11 @@ func handleGenerateStory(c *gin.Context) {
 	if err != nil {
 		log.Printf("Fehler beim Generieren der Geschichte: %v", err)
 
+		// A story that came back truncated or empty was still billed.
+		if generatedStory != nil {
+			settleCost(generatedStory.TokensUsed)
+		}
+
 		// checkRateLimit reserved a flat CostPerRequest estimate when the
 		// request was admitted. Generation never produced a billable result,
 		// so that reservation must be refunded - otherwise a misconfigured
@@ -479,7 +484,7 @@ func handleGenerateStory(c *gin.Context) {
 		// despite nothing having actually been spent.
 		// Not on client disconnect though: tokens streamed until then are
 		// billed, and refunding would let clients bypass the budget.
-		if ctx.Err() == nil {
+		if generatedStory == nil && ctx.Err() == nil {
 			rateLimitLock.Lock()
 			dailyCost.cost -= CostPerRequest
 			rateLimitLock.Unlock()
@@ -494,18 +499,7 @@ func handleGenerateStory(c *gin.Context) {
 	log.Println("API-Aufruf erfolgreich")
 	log.Printf("Response Länge: %d Zeichen", len(generatedStory.Content))
 
-	// checkRateLimit already reserved a flat CostPerRequest estimate when the
-	// request was admitted (to guard the budget against bursts of concurrent
-	// in-flight requests). Replace that reservation with the real cost now
-	// that it's known, instead of adding on top of it. Without a reported
-	// token count (provider ignores stream_options) the reservation stays,
-	// otherwise every story would count as free and the budget never trips.
-	if generatedStory.TokensUsed > 0 {
-		actualCost := float64(generatedStory.TokensUsed) / 1000 * costPer1KTokens(appConfig.AIProvider)
-		rateLimitLock.Lock()
-		dailyCost.cost += actualCost - CostPerRequest
-		rateLimitLock.Unlock()
-	}
+	settleCost(generatedStory.TokensUsed)
 
 	writeEvent(streamDoneEvent{
 		Type:            "done",
@@ -521,6 +515,21 @@ func handleGenerateStory(c *gin.Context) {
 			"klassenstufe":   req.Klassenstufe,
 		},
 	})
+}
+
+// settleCost replaces the flat CostPerRequest estimate that checkRateLimit
+// reserved (to guard the budget against bursts of concurrent in-flight
+// requests) with the real cost, instead of adding on top of it. Without a
+// reported token count (provider ignores stream_options) the reservation
+// stays, otherwise every story would count as free and the budget never trips.
+func settleCost(tokensUsed int) {
+	if tokensUsed <= 0 {
+		return
+	}
+	actualCost := float64(tokensUsed) / 1000 * costPer1KTokens(appConfig.AIProvider)
+	rateLimitLock.Lock()
+	dailyCost.cost += actualCost - CostPerRequest
+	rateLimitLock.Unlock()
 }
 
 // costPer1KTokens is a rough EUR estimate per 1000 tokens, overridable via
