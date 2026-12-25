@@ -81,6 +81,8 @@ func TestFindGrundwortschatzInText(t *testing.T) {
 		"sonne":  "Sonne",
 		"ei":     "Ei",
 		"ab":     "ab",
+		"fing":   "fangen",
+		"finger": "Finger",
 	}
 
 	tests := []struct {
@@ -127,6 +129,11 @@ func TestFindGrundwortschatzInText(t *testing.T) {
 			name:     "Longer entries still match inflected forms",
 			text:     "Die Hunde spielen.",
 			expected: []string{"Hund"},
+		},
+		{
+			name:     "Only the longest matching entry counts",
+			text:     "Der Finger tut weh.",
+			expected: []string{"Finger"},
 		},
 		{
 			name:     "Empty text",

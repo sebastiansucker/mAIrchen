@@ -7,6 +7,6 @@ require (
 	github.com/sebastiansucker/mAIrchen/backend v0.0.0
 )
 
-require github.com/sashabaranov/go-openai v1.43.0 // indirect
+require github.com/sashabaranov/go-openai v1.44.0 // indirect
 
 replace github.com/sebastiansucker/mAIrchen/backend => ../backend
