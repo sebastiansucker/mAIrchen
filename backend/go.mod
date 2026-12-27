@@ -3,7 +3,7 @@ module github.com/sebastiansucker/mAIrchen/backend
 go 1.26.10
 
 require (
-	github.com/gin-contrib/cors v1.7.12
+	github.com/gin-contrib/cors v1.7.13
 	github.com/gin-gonic/gin v1.13.0
 	github.com/sashabaranov/go-openai v1.44.0
 )
