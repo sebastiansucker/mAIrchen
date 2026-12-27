@@ -22,7 +22,7 @@
                 }
                 newWorker.addEventListener('statechange', () => {
                     if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                        showUpdateAvailableNotice(newWorker);
+                        showUpdateAvailableNotice();
                     }
                 });
             });
@@ -32,7 +32,7 @@
     });
 
     // Zeigt einen Hinweis "Neue Version verfügbar, neu laden" an.
-    function showUpdateAvailableNotice(waitingWorker) {
+    function showUpdateAvailableNotice() {
         if (document.getElementById('sw-update-notice')) {
             return;
         }
@@ -47,12 +47,9 @@
         reloadBtn.type = 'button';
         reloadBtn.className = 'sw-update-notice-btn';
         reloadBtn.textContent = 'Neu laden';
-        reloadBtn.addEventListener('click', () => {
-            waitingWorker.postMessage('SKIP_WAITING');
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-                window.location.reload();
-            });
-        });
+        // sw.js ruft skipWaiting() selbst auf, die neue Version ist also schon
+        // aktiv - Neuladen genügt.
+        reloadBtn.addEventListener('click', () => window.location.reload());
 
         notice.appendChild(reloadBtn);
         document.body.appendChild(notice);

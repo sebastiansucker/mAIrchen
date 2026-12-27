@@ -8,7 +8,7 @@
  * Caches werden beim `activate`-Event automatisch gelöscht, damit iOS/Chrome
  * nicht auf einer alten Version hängen bleiben.
  */
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const CACHE_NAME = `mairchen-${CACHE_VERSION}`;
 
 // Alle Pfade sind relativ, damit der Service Worker unabhängig vom
@@ -84,12 +84,4 @@ self.addEventListener('fetch', (event) => {
             });
         })
     );
-});
-
-// Erlaubt der Seite, einen wartenden Service Worker sofort zu aktivieren
-// (z.B. nach Klick auf "Neu laden" im Update-Hinweis).
-self.addEventListener('message', (event) => {
-    if (event.data === 'SKIP_WAITING') {
-        self.skipWaiting();
-    }
 });

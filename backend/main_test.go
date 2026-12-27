@@ -864,6 +864,30 @@ func TestHandleGenerateStory_ReplacesCostReservationWithActualCost(t *testing.T)
 	}
 }
 
+func TestHandleGenerateStory_EmptyStoryIsAnErrorButStillBilled(t *testing.T) {
+	resetLimits(t)
+
+	server := fakeLLM(t, "", 8000)
+	rateLimitLock.Lock()
+	appConfig = &config.Config{AIProvider: "openai", DefaultModel: "test-model", OpenAIBaseURL: server.URL}
+	storyGenerator = story.NewGenerator(appConfig)
+	rateLimitLock.Unlock()
+
+	w := postStory(t, `{"thema":"Mut","personen_tiere":"Hase","ort":"Wald","stimmung":"froh","laenge":5,"klassenstufe":"12"}`)
+
+	events := readNDJSON(t, w.Body.String())
+	if len(events) != 1 || events[0]["type"] != "error" {
+		t.Errorf("expected exactly one error event, got %v", events)
+	}
+
+	rateLimitLock.Lock()
+	got := dailyCost.cost
+	rateLimitLock.Unlock()
+	if diff := got - 0.008; diff > 1e-9 || diff < -1e-9 {
+		t.Errorf("expected 8000 tokens to be charged (0.008), got %f", got)
+	}
+}
+
 func TestHandleGenerateStory_IgnoresClientChosenModel(t *testing.T) {
 	resetLimits(t)
 
