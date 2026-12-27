@@ -71,7 +71,8 @@ func FindGrundwortschatzInText(text string, gwsDict map[string]string) []string 
 		checked[lowerToken] = true
 
 		runes := []rune(lowerToken)
-		for i := 1; i <= len(runes); i++ {
+		// Longest match only: "Finger" is "Finger", not also "fangen" via "fing".
+		for i := len(runes); i > 0; i-- {
 			// Short entries ("Ei", "ab", "wer") must match the whole token,
 			// otherwise "ein", "Abend", "werden" count as practiced.
 			if i <= minPrefixMatchLen && i < len(runes) {
@@ -79,6 +80,7 @@ func FindGrundwortschatzInText(text string, gwsDict map[string]string) []string 
 			}
 			if correctWord, ok := gwsDict[string(runes[:i])]; ok {
 				foundWords[correctWord] = true
+				break
 			}
 		}
 	}

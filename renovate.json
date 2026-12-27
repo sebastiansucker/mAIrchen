@@ -4,11 +4,13 @@
     "config:recommended"
   ],
   "postUpdateOptions": [
-    "gomodTidy1.17"
+    "gomodTidy1.17",
+    "gomodTidyAll"
   ],
   "gomod": {
     "postUpdateOptions": [
-      "gomodTidy1.17"
+      "gomodTidy1.17",
+      "gomodTidyAll"
     ]
   },
   "packageRules": [
