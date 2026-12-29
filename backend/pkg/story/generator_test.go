@@ -552,6 +552,29 @@ func TestGenerate_SendsSystemAndUserPrompt(t *testing.T) {
 	}
 }
 
+func TestGenerate_DisablesThinkingOnlyForOllama(t *testing.T) {
+	for provider, want := range map[string]string{"ollama-local": "none", "ollama-cloud": "none", "openai": ""} {
+		t.Run(provider, func(t *testing.T) {
+			var captured openai.ChatCompletionRequest
+			server := sseServer(t, append(contentFrames("TITEL: T\nText.\n"), "[DONE]"), &captured)
+			cfg := testConfig(server.URL)
+			cfg.AIProvider = provider
+
+			_, err := NewGenerator(cfg).Generate(
+				context.Background(),
+				prompt.StoryRequest{Thema: "Mut", Laenge: 5, Klassenstufe: "12"},
+				StreamCallbacks{OnTitle: func(string) {}, OnChunk: func(string) {}},
+			)
+			if err != nil {
+				t.Fatalf("expected the generation to succeed, got %v", err)
+			}
+			if captured.ReasoningEffort != want {
+				t.Errorf("expected reasoning_effort %q, got %q", want, captured.ReasoningEffort)
+			}
+		})
+	}
+}
+
 func TestGenerate_UsesLastReportedUsage(t *testing.T) {
 	// Providers may send usage more than once; the final value wins.
 	frames := []string{usageFrame(100)}

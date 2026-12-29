@@ -89,6 +89,13 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 	}
 	client := openai.NewClientWithConfig(clientConfig)
 
+	// Thinking models (e.g. gemma4) otherwise reason invisibly for 15+ seconds
+	// before the title. Ollama only: other providers may reject the field.
+	reasoningEffort := ""
+	if strings.HasPrefix(g.config.AIProvider, "ollama-") {
+		reasoningEffort = openai.ReasoningEffortNone
+	}
+
 	stream, err := createChatCompletionStreamWithRetry(ctx, client, openai.ChatCompletionRequest{
 		Model: model,
 		Messages: []openai.ChatCompletionMessage{
@@ -98,6 +105,7 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 		Temperature:         0.8,
 		MaxCompletionTokens: 8000,
 		StreamOptions:       &openai.StreamOptions{IncludeUsage: true},
+		ReasoningEffort:     reasoningEffort,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("API request failed: %w", err)
