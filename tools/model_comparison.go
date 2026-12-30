@@ -219,7 +219,7 @@ func loadModelConfigs() []ModelConfig {
 	if apiKey := os.Getenv("OLLAMA_API_KEY"); apiKey != "" {
 		models := os.Getenv("OLLAMA_MODELS")
 		if models == "" {
-			models = "ministral-3:8b-cloud"
+			models = "gpt-oss:120b"
 		}
 		for _, model := range strings.Split(models, ",") {
 			model = strings.TrimSpace(model)
@@ -239,7 +239,7 @@ func loadModelConfigs() []ModelConfig {
 	if baseURL := os.Getenv("OLLAMA_BASE_URL"); baseURL != "" {
 		models := os.Getenv("OLLAMA_LOCAL_MODELS")
 		if models == "" {
-			models = "mistral:7b"
+			models = "gemma3:latest"
 		}
 		for _, model := range strings.Split(models, ",") {
 			model = strings.TrimSpace(model)
@@ -255,22 +255,22 @@ func loadModelConfigs() []ModelConfig {
 		}
 	}
 
-	// Check for OpenAI/Mistral
+	// Check for an OpenAI-compatible API
 	if apiKey := os.Getenv("OPENAI_API_KEY"); apiKey != "" {
 		baseURL := os.Getenv("OPENAI_BASE_URL")
 		if baseURL == "" {
-			baseURL = "https://api.mistral.ai/v1"
+			baseURL = "https://api.openai.com/v1"
 		}
-		models := os.Getenv("MISTRAL_MODELS")
+		models := os.Getenv("OPENAI_MODELS")
 		if models == "" {
-			models = "mistral-small-latest"
+			models = "gpt-4o-mini"
 		}
 		for _, model := range strings.Split(models, ",") {
 			model = strings.TrimSpace(model)
 			if model != "" {
 				configs = append(configs, ModelConfig{
 					Name:     model,
-					Provider: "mistral-api",
+					Provider: "openai",
 					Model:    model,
 					APIKey:   apiKey,
 					BaseURL:  baseURL,
@@ -714,7 +714,7 @@ func generateReport(allResults []ModelResults) {
 
 			providerIcon := "🔧"
 			switch modelResult.Provider {
-			case "mistral-api":
+			case "openai":
 				providerIcon = "🌐"
 			case "ollama-cloud":
 				providerIcon = "☁️"
@@ -732,7 +732,7 @@ func generateReport(allResults []ModelResults) {
 	for _, modelResult := range allResults {
 		providerIcon := "🔧"
 		switch modelResult.Provider {
-		case "mistral-api":
+		case "openai":
 			providerIcon = "🌐"
 		case "ollama-cloud":
 			providerIcon = "☁️"

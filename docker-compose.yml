@@ -8,12 +8,12 @@ services:
       dockerfile: docker/Dockerfile
     container_name: mairchen-go
     environment:
-      - AI_PROVIDER=${AI_PROVIDER:-openai}
+      - AI_PROVIDER=${AI_PROVIDER:-ollama-local}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.mistral.ai/v1}
-      - OPENAI_MODEL=${OPENAI_MODEL:-mistral-small-latest}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL}
+      - OPENAI_MODEL=${OPENAI_MODEL}
       - OLLAMA_API_KEY=${OLLAMA_API_KEY}
-      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
       - OLLAMA_MODEL=${OLLAMA_MODEL}
       - RATE_LIMIT_PER_IP=${RATE_LIMIT_PER_IP:-10}
       - GLOBAL_DAILY_LIMIT=${GLOBAL_DAILY_LIMIT:-1000}
@@ -25,6 +25,8 @@ services:
       - PORT=8000
     ports:
       - "80:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Linux: reach Ollama on the host
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
