@@ -36,6 +36,7 @@ func TestLoadConfig_OllamaCloud(t *testing.T) {
 
 func TestLoadConfig_OllamaLocal(t *testing.T) {
 	// Setup
+	t.Setenv("OLLAMA_API_KEY", "")
 	_ = os.Setenv("AI_PROVIDER", "ollama-local")
 	_ = os.Setenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
 	_ = os.Setenv("OLLAMA_MODEL", "llama2")
@@ -197,6 +198,15 @@ func TestLoadConfig_DefaultsWithoutOptionalEnv(t *testing.T) {
 				t.Errorf("Expected API key '%s', got '%s'", tt.expectKey, cfg.OpenAIAPIKey)
 			}
 		})
+	}
+}
+
+func TestLoadConfig_OllamaLocalUsesAPIKey(t *testing.T) {
+	t.Setenv("AI_PROVIDER", "ollama-local")
+	t.Setenv("OLLAMA_API_KEY", "test-key-123")
+
+	if got := LoadConfig().OpenAIAPIKey; got != "test-key-123" {
+		t.Errorf("Expected OpenAIAPIKey 'test-key-123', got '%s'", got)
 	}
 }
 

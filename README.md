@@ -339,6 +339,7 @@ OPENAI_MODEL=meta-llama/llama-3.2-3b-instruct
 ### Ollama Local
 - `OLLAMA_BASE_URL`: URL zu lokaler Ollama-Instanz (Standard: http://host.docker.internal:11434/v1)
 - `OLLAMA_MODEL`: Modell (Empfohlen: gemma3:latest)
+- `OLLAMA_API_KEY`: Optional, nur nötig wenn Ollama hinter einer Authentifizierung liegt, z.B. Open WebUI (`OLLAMA_BASE_URL=https://<open-webui>/ollama/v1`)
 
 ### Sicherheit
 - `ALLOWED_ORIGINS`: Erlaubte CORS Origins (Standard: http://localhost,http://localhost:80)

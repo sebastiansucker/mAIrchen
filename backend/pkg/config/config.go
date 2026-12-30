@@ -27,7 +27,7 @@ func LoadConfig() *Config {
 		cfg.OpenAIBaseURL = "https://ollama.com/v1"
 		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "ministral-3:8b-cloud")
 	case "ollama-local":
-		cfg.OpenAIAPIKey = "dummy-key"
+		cfg.OpenAIAPIKey = getEnv("OLLAMA_API_KEY", "dummy-key") // needed behind an authenticating proxy, e.g. Open WebUI
 		cfg.OpenAIBaseURL = getEnv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
 		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "mistral:7b")
 	case "openai":
