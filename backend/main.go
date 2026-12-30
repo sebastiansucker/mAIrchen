@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"math"
 	"math/rand"
 	"net"
@@ -41,6 +42,8 @@ var (
 	heartbeatInterval = 15 * time.Second
 	appConfig         *config.Config
 	storyGenerator    *story.Generator
+	// storyLog writes one JSON line per story request; monitoring/ evaluates it.
+	storyLog = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 )
 
 // tokensPerRequest is what a long story costs (prompt included). Aborted
@@ -414,6 +417,22 @@ func validateStoryRequest(req prompt.StoryRequest) string {
 	return ""
 }
 
+// logStory writes the log line for one story request. Never pass user input or
+// IPs: the log must not keep what children typed or who they are.
+func logStory(req prompt.StoryRequest, ergebnis string, attrs ...any) {
+	// Klassenstufe is unvalidated client text; everything but "12" is treated as "34".
+	klassenstufe := "34"
+	if req.Klassenstufe == "12" {
+		klassenstufe = "12"
+	}
+	storyLog.Info("story", append([]any{
+		"ergebnis", ergebnis,
+		"klassenstufe", klassenstufe,
+		"laenge", req.Laenge,
+		"modell", appConfig.DefaultModel,
+	}, attrs...)...)
+}
+
 func handleGenerateStory(c *gin.Context) {
 	var req prompt.StoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -432,15 +451,12 @@ func handleGenerateStory(c *gin.Context) {
 	}
 
 	// Rate limiting
-	clientIP := getClientIP(c)
-	allowed, errMsg := checkRateLimit(clientIP)
+	allowed, errMsg := checkRateLimit(getClientIP(c))
 	if !allowed {
-		log.Printf("Rate Limit erreicht für IP %s: %s", clientIP, errMsg)
+		logStory(req, "abgelehnt", "grund", errMsg)
 		c.JSON(http.StatusTooManyRequests, gin.H{"detail": errMsg})
 		return
 	}
-
-	log.Printf("Story-Generierung gestartet - IP: %s", clientIP)
 
 	// Ab hier wird die Antwort als NDJSON gestreamt. Der HTTP-Status 200 wird
 	// jetzt sofort committed und geflusht - ein späterer Fehler kann also
@@ -496,16 +512,24 @@ func handleGenerateStory(c *gin.Context) {
 	// Generate story using the story generator
 	ctx, cancel := context.WithTimeout(c.Request.Context(), maxGenerationTime)
 	defer cancel()
+	start := time.Now()
+	var timing []any // titel_ms is missing if no title ever arrived
 	generatedStory, err := storyGenerator.Generate(ctx, req, story.StreamCallbacks{
 		OnTitle: func(title string) {
+			timing = append(timing, "titel_ms", time.Since(start).Milliseconds())
 			writeEvent(streamTitleEvent{Type: "title", Title: title})
 		},
 		OnChunk: func(text string) {
 			writeEvent(streamChunkEvent{Type: "chunk", Text: text})
 		},
 	})
+	timing = append(timing, "dauer_ms", time.Since(start).Milliseconds())
 	if err != nil {
-		log.Printf("Fehler beim Generieren der Geschichte: %v", err)
+		ergebnis := "fehler"
+		if c.Request.Context().Err() != nil {
+			ergebnis = "abbruch" // the reader closed the page
+		}
+		logStory(req, ergebnis, append(timing, "grund", err.Error())...)
 
 		// A story that came back truncated or empty was still billed.
 		if generatedStory != nil {
@@ -532,8 +556,9 @@ func handleGenerateStory(c *gin.Context) {
 		return
 	}
 
-	log.Println("API-Aufruf erfolgreich")
-	log.Printf("Response Länge: %d Zeichen", len(generatedStory.Content))
+	logStory(req, "ok", append(timing,
+		"tokens", generatedStory.TokensUsed,
+		"zeichen", utf8.RuneCountInString(generatedStory.Content))...)
 
 	settleCost(generatedStory.TokensUsed)
 
