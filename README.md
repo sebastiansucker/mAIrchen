@@ -19,7 +19,7 @@ Eine Märchen-Schreib-App für Grundschulkinder (Klasse 1-4), die personalisiert
 ### Voraussetzungen
 
 - Docker und Docker Compose
-- [Ollama](https://ollama.com) mit einem lokalen Modell, z.B. `ollama pull gemma3`
+- [Ollama](https://ollama.com) mit einem lokalen Modell, z.B. `ollama pull gemma4`
 
 ### Setup
 
@@ -37,13 +37,14 @@ cp .env.example .env
 ```env
 AI_PROVIDER=ollama-local
 OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
-OLLAMA_MODEL=gemma3:latest  # Beste Balance: Schnell & gute Qualität
+OLLAMA_MODEL=gemma4:latest
 ```
 
 Unter Linux muss Ollama dafür auch aus dem Container erreichbar sein (`OLLAMA_HOST=0.0.0.0`).
 
 **Empfohlene Ollama-Modelle für Kindergeschichten:**
-- `gemma3:latest` - 🏆 Beste Wahl (7.5s, sehr gute Qualität)
+- `gemma4:latest` - 🏆 Standard
+- `gemma3:latest` - Schnell (7.5s), sehr gute Qualität
 - `gemma3n:latest` - Etwas langsamer, exzellente Qualität (14.9s)
 - `llama3.2:3b` - Klein und schnell, gute Basisqualität
 - `gemma3:27b` - Beste Qualität, aber langsam (38s)
@@ -74,7 +75,7 @@ curl http://localhost/api
 {
   "message": "mAIrchen API - Märchen für Kinder",
   "ai_provider": "ollama-local",
-  "model": "gemma3:latest"
+  "model": "gemma4:latest"
 }
 ```
 
@@ -234,7 +235,7 @@ go mod download
 # Umgebungsvariablen setzen
 export AI_PROVIDER=ollama-local
 export OLLAMA_BASE_URL=http://localhost:11434/v1
-export OLLAMA_MODEL=gemma3:latest
+export OLLAMA_MODEL=gemma4:latest
 
 # Backend starten
 go run main.go
@@ -288,7 +289,7 @@ Umgebungsvariablen in `.env`:
 
 ### Ollama Local
 - `OLLAMA_BASE_URL`: URL zu lokaler Ollama-Instanz (Standard: http://host.docker.internal:11434/v1)
-- `OLLAMA_MODEL`: Modell (Empfohlen: gemma3:latest)
+- `OLLAMA_MODEL`: Modell (Empfohlen: gemma4:latest)
 - `OLLAMA_API_KEY`: Optional, nur nötig wenn Ollama hinter einer Authentifizierung liegt, z.B. Open WebUI (`OLLAMA_BASE_URL=https://<open-webui>/ollama/v1`)
 
 ### Optional: Ollama Cloud
@@ -359,7 +360,7 @@ docker run -d -p 80:80 \
   --add-host host.docker.internal:host-gateway \
   -e AI_PROVIDER=ollama-local \
   -e OLLAMA_BASE_URL=http://host.docker.internal:11434/v1 \
-  -e OLLAMA_MODEL=gemma3:latest \
+  -e OLLAMA_MODEL=gemma4:latest \
   --name mairchen-app \
   ghcr.io/sebastiansucker/mairchen:latest
 ```
@@ -377,7 +378,7 @@ services:
     environment:
       - AI_PROVIDER=ollama-local
       - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
-      - OLLAMA_MODEL=gemma3:latest
+      - OLLAMA_MODEL=gemma4:latest
     restart: unless-stopped
 ```
 

@@ -239,7 +239,7 @@ func loadModelConfigs() []ModelConfig {
 	if baseURL := os.Getenv("OLLAMA_BASE_URL"); baseURL != "" {
 		models := os.Getenv("OLLAMA_LOCAL_MODELS")
 		if models == "" {
-			models = "gemma3:latest"
+			models = "gemma4:latest"
 		}
 		for _, model := range strings.Split(models, ",") {
 			model = strings.TrimSpace(model)

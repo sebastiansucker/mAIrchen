@@ -173,7 +173,7 @@ func TestLoadConfig_DefaultsWithoutOptionalEnv(t *testing.T) {
 		expectKey   string
 	}{
 		{provider: "ollama-cloud", expectURL: "https://ollama.com/v1", expectModel: "gpt-oss:120b", expectKey: "dummy-key"},
-		{provider: "ollama-local", expectURL: "http://localhost:11434/v1", expectModel: "gemma3:latest", expectKey: "dummy-key"},
+		{provider: "ollama-local", expectURL: "http://localhost:11434/v1", expectModel: "gemma4:latest", expectKey: "dummy-key"},
 		{provider: "openai", expectURL: "https://api.openai.com/v1", expectModel: "gpt-4o-mini", expectKey: ""},
 	}
 

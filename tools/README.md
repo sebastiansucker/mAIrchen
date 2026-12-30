@@ -24,7 +24,7 @@ Erstelle eine `.env` Datei im `tools/` Ordner:
 ```env
 # Ollama Local
 OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_LOCAL_MODELS=gemma3:latest,llama3.2:3b
+OLLAMA_LOCAL_MODELS=gemma4:latest,llama3.2:3b
 
 # Ollama Cloud (optional)
 # OLLAMA_API_KEY=your_api_key

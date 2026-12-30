@@ -19,7 +19,7 @@ go mod download
 # Ausführen
 export AI_PROVIDER="ollama-local"
 export OLLAMA_BASE_URL="http://localhost:11434/v1"
-export OLLAMA_MODEL="gemma3:latest"
+export OLLAMA_MODEL="gemma4:latest"
 go run main.go
 ```
 
