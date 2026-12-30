@@ -32,6 +32,9 @@ COPY frontend/ /usr/share/nginx/html/
 COPY docker/nginx-combined.conf /etc/nginx/conf.d/default.conf
 COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 
+# Nginx logs ~100 notice lines on every start and stop (one per worker); keep warnings and errors
+RUN sed -i 's|^\(error_log .*\) notice;|\1 warn;|' /etc/nginx/nginx.conf && grep -q '^error_log .* warn;' /etc/nginx/nginx.conf
+
 # Copy startup script
 COPY docker/start-go.sh /start.sh
 RUN chmod +x /start.sh
