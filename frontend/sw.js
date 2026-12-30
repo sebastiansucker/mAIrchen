@@ -8,7 +8,7 @@
  * Caches werden beim `activate`-Event automatisch gelöscht, damit iOS/Chrome
  * nicht auf einer alten Version hängen bleiben.
  */
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const CACHE_NAME = `mairchen-${CACHE_VERSION}`;
 
 // Alle Pfade sind relativ, damit der Service Worker unabhängig vom
