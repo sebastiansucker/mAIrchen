@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"log/slog"
 	"math"
 	"math/rand"
@@ -42,8 +41,6 @@ var (
 	heartbeatInterval = 15 * time.Second
 	appConfig         *config.Config
 	storyGenerator    *story.Generator
-	// storyLog writes one JSON line per story request; monitoring/ evaluates it.
-	storyLog = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 )
 
 // tokensPerRequest is what a long story costs (prompt included). Aborted
@@ -143,6 +140,9 @@ var suggestions = struct {
 }
 
 func init() {
+	// JSON lines carry a level that Loki understands; monitoring/ evaluates them.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	// Load configuration
 	appConfig = config.LoadConfig()
 	storyGenerator = story.NewGenerator(appConfig)
@@ -162,10 +162,7 @@ func init() {
 		AllowedOrigins = append(AllowedOrigins, strings.TrimSpace(o))
 	}
 
-	log.Println("mAIrchen Backend Go - Starting...")
-	log.Printf("AI Provider: %s", appConfig.AIProvider)
-	log.Printf("Model: %s", appConfig.DefaultModel)
-	log.Printf("Base URL: %s", appConfig.OpenAIBaseURL)
+	slog.Info("Backend startet", "provider", appConfig.AIProvider, "modell", appConfig.DefaultModel, "base_url", appConfig.OpenAIBaseURL)
 }
 
 func getEnv(key, defaultValue string) string {
@@ -309,10 +306,10 @@ func main() {
 	}()
 
 	port := getEnv("PORT", "8000")
-	log.Printf("Server starting on port %s", port)
 	// Loopback only: Nginx is the sole entry point and sets X-Real-IP.
 	if err := r.Run("127.0.0.1:" + port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+		slog.Error("Server beendet", "grund", err.Error())
+		os.Exit(1)
 	}
 }
 
@@ -327,7 +324,8 @@ func setupRouter() *gin.Engine {
 	// makes c.ClientIP() report the real peer address, so the fallback in
 	// getClientIP stays sound even if X-Real-IP ever goes missing.
 	if err := r.SetTrustedProxies(nil); err != nil {
-		log.Fatalf("Failed to configure trusted proxies: %v", err)
+		slog.Error("Trusted Proxies nicht konfigurierbar", "grund", err.Error())
+		os.Exit(1)
 	}
 
 	// CORS middleware
@@ -425,7 +423,14 @@ func logStory(req prompt.StoryRequest, ergebnis string, attrs ...any) {
 	if req.Klassenstufe == "12" {
 		klassenstufe = "12"
 	}
-	storyLog.Info("story", append([]any{
+	level := slog.LevelInfo // an "abbruch" is the reader's choice, not a problem
+	switch ergebnis {
+	case "fehler":
+		level = slog.LevelError
+	case "abgelehnt":
+		level = slog.LevelWarn
+	}
+	slog.Log(context.Background(), level, "story", append([]any{
 		"ergebnis", ergebnis,
 		"klassenstufe", klassenstufe,
 		"laenge", req.Laenge,
@@ -475,7 +480,7 @@ func handleGenerateStory(c *gin.Context) {
 		writeLock.Lock()
 		defer writeLock.Unlock()
 		if _, err := c.Writer.Write(append(b, '\n')); err != nil {
-			log.Printf("Fehler beim Schreiben des Stream-Events: %v", err)
+			slog.Warn("Stream-Event nicht geschrieben", "grund", err.Error())
 			return
 		}
 		c.Writer.Flush()
@@ -483,7 +488,7 @@ func handleGenerateStory(c *gin.Context) {
 	writeEvent := func(v interface{}) {
 		b, err := json.Marshal(v)
 		if err != nil {
-			log.Printf("Fehler beim Marshalling des Stream-Events: %v", err)
+			slog.Error("Stream-Event nicht serialisierbar", "grund", err.Error())
 			return
 		}
 		writeLine(b)

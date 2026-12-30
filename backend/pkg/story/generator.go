@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -69,16 +70,11 @@ const maxFallbackTitleLen = 80
 func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb StreamCallbacks) (*Story, error) {
 	startTime := time.Now()
 
-	fmt.Printf("\n=== Story Generation Start ===\n")
-	// No user input here: the log must not keep what children typed.
-	fmt.Printf("Länge: %d min\n", req.Laenge)
-
 	// Use configured model if not specified in request
 	model := req.Model
 	if model == "" {
 		model = g.config.DefaultModel
 	}
-	fmt.Printf("Modell: %s\n", model)
 
 	// Build prompts
 	systemPrompt, userPrompt := prompt.BuildPrompt(req)
@@ -153,8 +149,6 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 		return &Story{TokensUsed: tokensUsed}, errors.New("model returned an empty story")
 	}
 
-	fmt.Printf("API Response - Tokens: %d, Zeichen: %d\n", tokensUsed, len(storyText))
-
 	// Find Grundwortschatz words, against the same list the prompt used, and
 	// without the decorative footer ("Ende" is not a word the child read).
 	gwsDict := g.gwsDict
@@ -164,8 +158,6 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 	gwsWords := analysis.FindGrundwortschatzInText(body, gwsDict)
 
 	generationTime := time.Since(startTime).Seconds()
-
-	fmt.Printf("=== Generation abgeschlossen - Gesamt-Tokens: %d, Zeit: %.1fs ===\n\n", tokensUsed, generationTime)
 
 	return &Story{
 		Title:           title,
@@ -197,7 +189,7 @@ func createChatCompletionStreamWithRetry(ctx context.Context, client *openai.Cli
 				return nil, ctx.Err()
 			case <-time.After(streamRetryDelay):
 			}
-			fmt.Printf("⚠️  Verbindungsaufbau fehlgeschlagen, Versuch %d/%d: %v\n", attempt+1, streamRetryAttempts+1, lastErr)
+			slog.Warn("Verbindung zum Modell fehlgeschlagen, neuer Versuch", "versuch", attempt+1, "von", streamRetryAttempts+1, "grund", lastErr.Error())
 		}
 
 		stream, err := client.CreateChatCompletionStream(ctx, req)

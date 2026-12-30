@@ -36,10 +36,13 @@ Das Backend schreibt pro Anfrage für eine Geschichte eine JSON-Zeile:
 
 | Feld | Bedeutung |
 |------|-----------|
+| `level` | `ERROR` bei `fehler`, `WARN` bei `abgelehnt`, sonst `INFO` |
 | `ergebnis` | `ok`, `fehler`, `abbruch` (Seite vorher geschlossen) oder `abgelehnt` (Rate-Limit, Tageslimit, Budget) |
 | `titel_ms` | Wartezeit bis zum Titel, fehlt wenn keiner kam |
 | `dauer_ms` | Gesamtdauer, fehlt bei `abgelehnt` |
 | `tokens`, `zeichen` | nur bei `ok` |
 | `grund` | Fehlertext, fehlt bei `ok` |
+
+Start, Verbindungsprobleme zum Modell und andere Backend-Meldungen sind ebenfalls JSON-Zeilen mit `level`.
 
 Eingaben, Geschichten und IP-Adressen stehen nicht darin. Die Zugriffs-Logs von Nginx enthalten IP-Adressen, deshalb verwirft Alloy sie; im Fehler-Log von Nginx ersetzt Alloy die IP.

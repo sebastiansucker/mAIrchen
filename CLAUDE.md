@@ -72,7 +72,7 @@ While the model is silent (queue, loading), blank heartbeat lines keep proxies f
 
 **Request-level protection lives in `main.go`**, not in a middleware/package: in-memory (non-persistent) rate limiting per IP, a global daily request cap, and a daily EUR cost budget derived from token usage — all guarded by one `sync.Mutex`. Cost-per-token differs by provider (`ollama-local` is free, others use a rough EUR/1000-token estimate, overridable with `COST_PER_1K_TOKENS`); if the provider reports no token usage, the flat per-request reservation (`CostPerRequest`, derived from `tokensPerRequest`) is kept. Because this state is in-memory, it resets on every restart/redeploy — don't treat `/api/stats` numbers as durable.
 
-**Logging:** `logStory` in `main.go` writes one JSON line per story request to stdout (`msg: "story"`). The Grafana dashboard in `monitoring/` queries its field names, so change both together. Never log user input or IPs. `monitoring/config.alloy` drops the Nginx/Gin access logs because they contain IPs.
+**Logging:** the backend logs JSON lines with `slog` to stdout. `logStory` in `main.go` writes one per story request (`msg: "story"`; `fehler` is ERROR, `abgelehnt` WARN, the rest INFO). The Grafana dashboard in `monitoring/` queries its field names, so change both together. Never log user input or IPs. `monitoring/config.alloy` drops the Nginx/Gin access logs because they contain IPs.
 
 **`tools/model_comparison.go`** imports the same `backend/pkg/*` packages directly (not via HTTP) so benchmark runs exercise identical prompt-building and story-generation logic as production.
 

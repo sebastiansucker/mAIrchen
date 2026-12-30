@@ -1007,22 +1007,22 @@ func TestHandleGenerateStory_LogsOneLinePerRequestWithoutUserInput(t *testing.T)
 	defer broken.Close()
 
 	for _, tt := range []struct {
-		ergebnis, url string
-		canceled      bool
-		limited       bool
-		fields        []string
+		ergebnis, level, url string
+		canceled             bool
+		limited              bool
+		fields               []string
 	}{
-		{ergebnis: "ok", url: good.URL, fields: []string{"titel_ms", "dauer_ms", "tokens", "zeichen"}},
-		{ergebnis: "fehler", url: broken.URL, fields: []string{"dauer_ms", "grund"}},
-		{ergebnis: "abbruch", url: good.URL, canceled: true, fields: []string{"dauer_ms", "grund"}},
-		{ergebnis: "abgelehnt", url: good.URL, limited: true, fields: []string{"grund"}},
+		{ergebnis: "ok", level: "INFO", url: good.URL, fields: []string{"titel_ms", "dauer_ms", "tokens", "zeichen"}},
+		{ergebnis: "fehler", level: "ERROR", url: broken.URL, fields: []string{"dauer_ms", "grund"}},
+		{ergebnis: "abbruch", level: "INFO", url: good.URL, canceled: true, fields: []string{"dauer_ms", "grund"}},
+		{ergebnis: "abgelehnt", level: "WARN", url: good.URL, limited: true, fields: []string{"grund"}},
 	} {
 		t.Run(tt.ergebnis, func(t *testing.T) {
 			resetLimits(t)
 			var logged bytes.Buffer
-			origLog := storyLog
-			storyLog = slog.New(slog.NewJSONHandler(&logged, nil))
-			t.Cleanup(func() { storyLog = origLog })
+			origLog := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
+			t.Cleanup(func() { slog.SetDefault(origLog) })
 
 			if tt.limited {
 				RateLimitPerIP = 1
@@ -1044,11 +1044,16 @@ func TestHandleGenerateStory_LogsOneLinePerRequestWithoutUserInput(t *testing.T)
 			if s := logged.String(); strings.Contains(s, "GEHEIM") || strings.Contains(s, "203.0.113.7") {
 				t.Errorf("user input or IP in the log: %s", s)
 			}
+			// Retries log their own lines before it; the story line is always last.
+			lines := strings.Split(strings.TrimSpace(logged.String()), "\n")
 			var line map[string]any
-			if err := json.Unmarshal(logged.Bytes(), &line); err != nil {
-				t.Fatalf("expected exactly one JSON line, got %q: %v", logged.String(), err)
+			if err := json.Unmarshal([]byte(lines[len(lines)-1]), &line); err != nil {
+				t.Fatalf("expected a JSON line, got %q: %v", logged.String(), err)
 			}
-			if line["msg"] != "story" || line["ergebnis"] != tt.ergebnis || line["klassenstufe"] != "34" ||
+			if n := strings.Count(logged.String(), `"msg":"story"`); n != 1 {
+				t.Errorf("expected one story line, got %d: %s", n, logged.String())
+			}
+			if line["msg"] != "story" || line["level"] != tt.level || line["ergebnis"] != tt.ergebnis || line["klassenstufe"] != "34" ||
 				line["laenge"] != float64(5) || line["modell"] != "test-model" {
 				t.Errorf("unexpected log line: %v", line)
 			}
