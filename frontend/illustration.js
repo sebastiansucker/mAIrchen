@@ -100,7 +100,7 @@
 
     const SCENE_KEYWORDS = [
         ['wald', 'wald'], ['wäld', 'wald'], ['baum', 'wald'], ['bäume', 'wald'],
-        ['dschungel', 'wald'], ['urwald', 'wald'], ['lichtung', 'wald'],
+        ['dschungel', 'wald'], ['urwald', 'wald'], ['zauberwald', 'wald'], ['märchenwald', 'wald'], ['lichtung', 'wald'],
         ['schloss', 'schloss'], ['schlöss', 'schloss'], ['burg', 'schloss'],
         ['königreich', 'schloss'], ['palast', 'schloss'], ['turm', 'schloss'], ['türm', 'schloss'],
         ['meer', 'wasser'], ['see', 'wasser'], ['strand', 'wasser'], ['insel', 'wasser'],
@@ -133,7 +133,8 @@
         ['igel', 'igel'],
         ['eule', 'eule'], ['uhu', 'eule'], ['käuzchen', 'eule'],
         ['vogel', 'vogel'], ['vögel', 'vogel'], ['amsel', 'vogel'], ['spatz', 'vogel'],
-        ['rabe', 'vogel'], ['papagei', 'vogel'],
+        ['rabe', 'vogel'], ['papagei', 'vogel'], ['nachtigall', 'vogel'],
+        ['eichhörnchen', 'eichhoernchen'], ['eichhoernchen', 'eichhoernchen'], ['eichkätzchen', 'eichhoernchen'],
         ['frosch', 'frosch'], ['frösch', 'frosch'], ['kröte', 'frosch'],
         ['drache', 'drache'],
         ['einhorn', 'einhorn'], ['einhörn', 'einhorn'],
@@ -187,7 +188,9 @@
 
     function detectCharacters(text, maxCount) {
         const found = [];
-        for (const word of splitWords(text)) {
+        // "Ein junger Drache" ist kein Junge: das Adjektiv ignorieren
+        const nouns = String(text || '').replace(/\b(junge|jungen|[Jj]unge[rsm])\b/g, ' ');
+        for (const word of splitWords(nouns)) {
             const match = bestMatch(word, CHARACTER_KEYWORDS);
             if (match && !found.includes(match.key)) {
                 found.push(match.key);
@@ -630,6 +633,19 @@
                 ellipse(0, -31, 7, 6, '#FBEFE0') +
                 faceDots(0, -39, 5.5) +
                 circle(0, -33, 2, INK);
+        },
+        eichhoernchen(rng) {
+            const fur = '#C4683A';
+            return path('M8 -4 Q30 -4 28 -28 Q27 -48 15 -46 Q8 -44 13 -36 Q18 -26 6 -14 Z', '#A9532B') +
+                polygon('-10,-43 -4,-48 -11,-57', fur) + polygon('10,-43 4,-48 11,-57', fur) +
+                ellipse(0, -13, 11, 14, fur) +
+                ellipse(0, -10, 6.5, 9.5, '#FBEFE0') +
+                circle(0, -37, 12.5, fur) +
+                ellipse(0, -32, 6.5, 5, '#FBEFE0') +
+                faceDots(0, -39, 5) +
+                circle(0, -34, 1.8, INK) +
+                ellipse(0, -17, 3.6, 4.4, '#8A5A34') + ellipse(0, -20.5, 4.4, 2.2, '#5E3C22') +
+                line(-9, -20, -3.5, -17, fur, 4) + line(9, -20, 3.5, -17, fur, 4);
         },
         baer(rng) {
             const fur = '#A87D5A';
@@ -1088,7 +1104,6 @@
     global.mairchenIllustration = {
         buildStoryIllustration,
         // fürs Testen exportiert
-        _internals: { detectFromText, detectCharacters, MOOD_KEYWORDS, SCENE_KEYWORDS, createRng },
-        _debugCharacter(key, rng) { return CHARACTERS[key](rng); }
+        _internals: { detectFromText, detectCharacters, MOOD_KEYWORDS, SCENE_KEYWORDS, createRng }
     };
 })(typeof window !== 'undefined' ? window : globalThis);
