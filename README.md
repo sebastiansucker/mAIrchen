@@ -9,7 +9,7 @@ Eine Märchen-Schreib-App für Grundschulkinder (Klasse 1-4), die personalisiert
 - **Grundwortschatz-Integration**: Geschichten enthalten Wörter aus dem Grundwortschatz der Klassen 1-4
 - **Buchlayout**: Ansprechende Darstellung im Buchformat mit vergilbtem Papier-Look
 - **Seitenblätter-Animation**: Geschichten erscheinen mit einer 3D-Blätter-Animation
-- **Flexible AI-Provider**: Unterstützt alle OpenAI-kompatiblen APIs (OpenAI, Mistral, Together AI, etc.) plus Ollama (Cloud & Local)
+- **Lokale KI-Modelle**: Läuft mit lokalen Modellen über Ollama; andere Modelle (Ollama Cloud oder jede OpenAI-kompatible API) lassen sich beim Selfhosting optional einbinden
 - **Missbrauchsschutz**: Rate Limiting, Cost Control und Request-Validierung ohne Login
 - **Single-Container**: Frontend und Backend in einem Container für einfaches Deployment
 - **PWA mit Offline-Betrieb**: Installierbar auf dem Homescreen (iOS/Android), startet im Vollbild und funktioniert auch offline (siehe [PWA](#-pwa--offline-betrieb))
@@ -19,7 +19,7 @@ Eine Märchen-Schreib-App für Grundschulkinder (Klasse 1-4), die personalisiert
 ### Voraussetzungen
 
 - Docker und Docker Compose
-- AI Provider: OpenAI-compatible API Key (OpenAI, Mistral, Together AI, etc.) ODER Ollama (Cloud/Local)
+- [Ollama](https://ollama.com) mit einem lokalen Modell, z.B. `ollama pull gemma4`
 
 ### Setup
 
@@ -33,44 +33,23 @@ cd mAIrchen
 cp .env.example .env
 ```
 
-3. `.env`-Datei bearbeiten und AI Provider konfigurieren:
-
-**Option A: OpenAI-compatible API** (Standard - Mistral AI als Default)
-```env
-AI_PROVIDER=openai
-OPENAI_API_KEY=your-api-key
-OPENAI_BASE_URL=https://api.mistral.ai/v1  # Default: Mistral AI
-OPENAI_MODEL=mistral-small-latest  # Default: mistral-small-latest
-```
-
-**Unterstützte OpenAI-kompatible Provider:**
-- **Mistral AI** (mistral-small-latest, mistral-large-latest) - **Default**
-- OpenAI (gpt-4o-mini, gpt-4o, etc.)
-- Together AI
-- Anyscale Endpoints
-- OpenRouter
-- Azure OpenAI
-- Jeder andere Provider mit OpenAI-kompatibler API
-
-**Option B: Ollama Cloud**
-```env
-AI_PROVIDER=ollama-cloud
-OLLAMA_API_KEY=your-ollama-api-key
-OLLAMA_MODEL=llama3.2:3b
-```
-
-**Option C: Ollama Lokal (kostenlos)** ⭐ Empfohlen für Entwicklung
+3. `.env`-Datei bei Bedarf anpassen. Standard ist ein lokales Modell über Ollama:
 ```env
 AI_PROVIDER=ollama-local
 OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
-OLLAMA_MODEL=gemma3:latest  # Beste Balance: Schnell & gute Qualität
+OLLAMA_MODEL=gemma4:latest
 ```
 
+Unter Linux muss Ollama dafür auch aus dem Container erreichbar sein (`OLLAMA_HOST=0.0.0.0`).
+
 **Empfohlene Ollama-Modelle für Kindergeschichten:**
-- `gemma3:latest` - 🏆 Beste Wahl (7.5s, sehr gute Qualität)
+- `gemma4:latest` - 🏆 Standard
+- `gemma3:latest` - Schnell (7.5s), sehr gute Qualität
 - `gemma3n:latest` - Etwas langsamer, exzellente Qualität (14.9s)
 - `llama3.2:3b` - Klein und schnell, gute Basisqualität
 - `gemma3:27b` - Beste Qualität, aber langsam (38s)
+
+Andere Modelle sind optional, siehe [Konfiguration](#-konfiguration).
 
 4. Container bauen & starten:
 ```bash
@@ -95,8 +74,8 @@ curl http://localhost/api
 ```json
 {
   "message": "mAIrchen API - Märchen für Kinder",
-  "ai_provider": "openai",
-  "model": "mistral-small-latest"
+  "ai_provider": "ollama-local",
+  "model": "gemma4:latest"
 }
 ```
 
@@ -254,9 +233,9 @@ cd backend
 go mod download
 
 # Umgebungsvariablen setzen
-export AI_PROVIDER=ollama-cloud
-export OLLAMA_API_KEY=your-key
-export OLLAMA_MODEL=ministral-3:8b-cloud
+export AI_PROVIDER=ollama-local
+export OLLAMA_BASE_URL=http://localhost:11434/v1
+export OLLAMA_MODEL=gemma4:latest
 
 # Backend starten
 go run main.go
@@ -306,40 +285,22 @@ go run model_comparison.go
 Umgebungsvariablen in `.env`:
 
 ### AI Provider
-- `AI_PROVIDER`: `openai`, `ollama-cloud` oder `ollama-local` (Standard: openai)
-
-### OpenAI-compatible API
-- `OPENAI_API_KEY`: Ihr API Schlüssel
-- `OPENAI_BASE_URL`: API Basis-URL (Standard: https://api.openai.com/v1)
-- `OPENAI_MODEL`: Modell (Standard: gpt-4o-mini)
-
-**Beispiele für verschiedene Provider:**
-```env
-# Mistral AI (Default)
-OPENAI_BASE_URL=https://api.mistral.ai/v1
-OPENAI_MODEL=mistral-small-latest
-
-# OpenAI
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4o-mini
-
-# Together AI
-OPENAI_BASE_URL=https://api.together.xyz/v1
-OPENAI_MODEL=meta-llama/Llama-3.2-3B-Instruct-Turbo
-
-# OpenRouter
-OPENAI_BASE_URL=https://openrouter.ai/api/v1
-OPENAI_MODEL=meta-llama/llama-3.2-3b-instruct
-```
-
-### Ollama Cloud
-- `OLLAMA_API_KEY`: Ihr Ollama Cloud API Schlüssel
-- `OLLAMA_MODEL`: Modell (Standard: llama3.2:3b)
+- `AI_PROVIDER`: `ollama-local`, optional `ollama-cloud` oder `openai` (Standard mit `docker-compose.yml`: ollama-local; ohne Angabe beim direkten Start von Image oder Backend: openai)
 
 ### Ollama Local
 - `OLLAMA_BASE_URL`: URL zu lokaler Ollama-Instanz (Standard: http://host.docker.internal:11434/v1)
-- `OLLAMA_MODEL`: Modell (Empfohlen: gemma3:latest)
+- `OLLAMA_MODEL`: Modell (Empfohlen: gemma4:latest)
 - `OLLAMA_API_KEY`: Optional, nur nötig wenn Ollama hinter einer Authentifizierung liegt, z.B. Open WebUI (`OLLAMA_BASE_URL=https://<open-webui>/ollama/v1`)
+
+### Optional: Ollama Cloud
+- `OLLAMA_API_KEY`: Ihr Ollama Cloud API Schlüssel
+- `OLLAMA_MODEL`: Modell (Standard: gpt-oss:120b)
+
+### Optional: andere OpenAI-kompatible API
+Mit `AI_PROVIDER=openai` lässt sich jeder Anbieter mit OpenAI-kompatibler API einbinden:
+- `OPENAI_API_KEY`: Ihr API Schlüssel
+- `OPENAI_BASE_URL`: API Basis-URL (Standard: https://api.openai.com/v1)
+- `OPENAI_MODEL`: Modell (Standard: gpt-4o-mini)
 
 ### Sicherheit
 - `ALLOWED_ORIGINS`: Erlaubte CORS Origins (Standard: http://localhost,http://localhost:80)
@@ -396,9 +357,10 @@ Fertige Images werden bei jedem Push auf `main` automatisch nach `ghcr.io/sebast
 **Mit Docker:**
 ```bash
 docker run -d -p 80:80 \
-  -e OPENAI_API_KEY=your-key \
-  -e OPENAI_BASE_URL=https://api.mistral.ai/v1 \
-  -e OPENAI_MODEL=mistral-small-latest \
+  --add-host host.docker.internal:host-gateway \
+  -e AI_PROVIDER=ollama-local \
+  -e OLLAMA_BASE_URL=http://host.docker.internal:11434/v1 \
+  -e OLLAMA_MODEL=gemma4:latest \
   --name mairchen-app \
   ghcr.io/sebastiansucker/mairchen:latest
 ```
@@ -411,10 +373,12 @@ services:
     container_name: mairchen-app
     ports:
       - "80:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.mistral.ai/v1}
-      - OPENAI_MODEL=${OPENAI_MODEL:-mistral-small-latest}
+      - AI_PROVIDER=ollama-local
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+      - OLLAMA_MODEL=gemma4:latest
     restart: unless-stopped
 ```
 
@@ -424,6 +388,6 @@ services:
 git clone git@github.com:sebastiansucker/mAIrchen.git
 cd mAIrchen
 cp .env.example .env
-# .env bearbeiten und API-Key eintragen
+# .env bei Bedarf anpassen (Ollama-Adresse, Modell)
 docker-compose up --build -d
 ```

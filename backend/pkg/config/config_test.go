@@ -96,9 +96,9 @@ func TestLoadConfig_OpenAI(t *testing.T) {
 func TestLoadConfig_OpenAI_CustomBaseURL(t *testing.T) {
 	// Setup
 	_ = os.Setenv("AI_PROVIDER", "openai")
-	_ = os.Setenv("OPENAI_API_KEY", "mistral-key")
-	_ = os.Setenv("OPENAI_BASE_URL", "https://api.mistral.ai/v1")
-	_ = os.Setenv("OPENAI_MODEL", "mistral-small-latest")
+	_ = os.Setenv("OPENAI_API_KEY", "custom-key")
+	_ = os.Setenv("OPENAI_BASE_URL", "https://llm.example.com/v1")
+	_ = os.Setenv("OPENAI_MODEL", "custom-model")
 	defer func() {
 		_ = os.Unsetenv("AI_PROVIDER")
 		_ = os.Unsetenv("OPENAI_API_KEY")
@@ -110,19 +110,17 @@ func TestLoadConfig_OpenAI_CustomBaseURL(t *testing.T) {
 	cfg := LoadConfig()
 
 	// Assert - AI_PROVIDER=openai must still respect an explicit OPENAI_BASE_URL
-	if cfg.OpenAIBaseURL != "https://api.mistral.ai/v1" {
-		t.Errorf("Expected OpenAIBaseURL 'https://api.mistral.ai/v1', got '%s'", cfg.OpenAIBaseURL)
+	if cfg.OpenAIBaseURL != "https://llm.example.com/v1" {
+		t.Errorf("Expected OpenAIBaseURL 'https://llm.example.com/v1', got '%s'", cfg.OpenAIBaseURL)
 	}
 }
 
 // An unset AI_PROVIDER defaults to "openai" and therefore takes the "openai"
-// switch branch - not the default branch below. Pointing Mistral at the
-// OpenAI-compatible client is done via OPENAI_BASE_URL, which that branch
-// honours.
+// switch branch, which honours OPENAI_BASE_URL.
 func TestLoadConfig_UnsetProviderDefaultsToOpenAIBranch(t *testing.T) {
-	t.Setenv("OPENAI_API_KEY", "mistral-key")
-	t.Setenv("OPENAI_BASE_URL", "https://api.mistral.ai/v1")
-	t.Setenv("OPENAI_MODEL", "mistral-large")
+	t.Setenv("OPENAI_API_KEY", "custom-key")
+	t.Setenv("OPENAI_BASE_URL", "https://llm.example.com/v1")
+	t.Setenv("OPENAI_MODEL", "custom-model")
 	_ = os.Unsetenv("AI_PROVIDER")
 
 	cfg := LoadConfig()
@@ -130,20 +128,20 @@ func TestLoadConfig_UnsetProviderDefaultsToOpenAIBranch(t *testing.T) {
 	if cfg.AIProvider != "openai" {
 		t.Errorf("Expected AIProvider 'openai' (default), got '%s'", cfg.AIProvider)
 	}
-	if cfg.OpenAIAPIKey != "mistral-key" {
-		t.Errorf("Expected OpenAIAPIKey 'mistral-key', got '%s'", cfg.OpenAIAPIKey)
+	if cfg.OpenAIAPIKey != "custom-key" {
+		t.Errorf("Expected OpenAIAPIKey 'custom-key', got '%s'", cfg.OpenAIAPIKey)
 	}
-	if cfg.OpenAIBaseURL != "https://api.mistral.ai/v1" {
-		t.Errorf("Expected OpenAIBaseURL 'https://api.mistral.ai/v1', got '%s'", cfg.OpenAIBaseURL)
+	if cfg.OpenAIBaseURL != "https://llm.example.com/v1" {
+		t.Errorf("Expected OpenAIBaseURL 'https://llm.example.com/v1', got '%s'", cfg.OpenAIBaseURL)
 	}
-	if cfg.DefaultModel != "mistral-large" {
-		t.Errorf("Expected DefaultModel 'mistral-large', got '%s'", cfg.DefaultModel)
+	if cfg.DefaultModel != "custom-model" {
+		t.Errorf("Expected DefaultModel 'custom-model', got '%s'", cfg.DefaultModel)
 	}
 }
 
-// The switch's default branch is only reachable with an AI_PROVIDER value that
-// is not one of the three documented ones; it falls back to Mistral.
-func TestLoadConfig_UnknownProviderFallsBackToMistral(t *testing.T) {
+// An AI_PROVIDER value that is not one of the three documented ones is treated
+// like "openai".
+func TestLoadConfig_UnknownProviderFallsBackToOpenAI(t *testing.T) {
 	t.Setenv("AI_PROVIDER", "some-unknown-provider")
 	t.Setenv("OPENAI_API_KEY", "fallback-key")
 	_ = os.Unsetenv("OPENAI_BASE_URL")
@@ -157,11 +155,11 @@ func TestLoadConfig_UnknownProviderFallsBackToMistral(t *testing.T) {
 	if cfg.OpenAIAPIKey != "fallback-key" {
 		t.Errorf("Expected OpenAIAPIKey 'fallback-key', got '%s'", cfg.OpenAIAPIKey)
 	}
-	if cfg.OpenAIBaseURL != "https://api.mistral.ai/v1" {
-		t.Errorf("Expected the Mistral base URL, got '%s'", cfg.OpenAIBaseURL)
+	if cfg.OpenAIBaseURL != "https://api.openai.com/v1" {
+		t.Errorf("Expected the OpenAI base URL, got '%s'", cfg.OpenAIBaseURL)
 	}
-	if cfg.DefaultModel != "mistral-large-latest" {
-		t.Errorf("Expected DefaultModel 'mistral-large-latest', got '%s'", cfg.DefaultModel)
+	if cfg.DefaultModel != "gpt-4o-mini" {
+		t.Errorf("Expected DefaultModel 'gpt-4o-mini', got '%s'", cfg.DefaultModel)
 	}
 }
 
@@ -174,8 +172,8 @@ func TestLoadConfig_DefaultsWithoutOptionalEnv(t *testing.T) {
 		expectModel string
 		expectKey   string
 	}{
-		{provider: "ollama-cloud", expectURL: "https://ollama.com/v1", expectModel: "ministral-3:8b-cloud", expectKey: "dummy-key"},
-		{provider: "ollama-local", expectURL: "http://localhost:11434/v1", expectModel: "mistral:7b", expectKey: "dummy-key"},
+		{provider: "ollama-cloud", expectURL: "https://ollama.com/v1", expectModel: "gpt-oss:120b", expectKey: "dummy-key"},
+		{provider: "ollama-local", expectURL: "http://localhost:11434/v1", expectModel: "gemma4:latest", expectKey: "dummy-key"},
 		{provider: "openai", expectURL: "https://api.openai.com/v1", expectModel: "gpt-4o-mini", expectKey: ""},
 	}
 

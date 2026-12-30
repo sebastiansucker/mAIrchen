@@ -17,9 +17,9 @@ cd backend
 go mod download
 
 # Ausführen
-export OPENAI_API_KEY="your-api-key"
-export OPENAI_BASE_URL="https://api.mistral.ai/v1"
-export OPENAI_MODEL="mistral-small-latest"
+export AI_PROVIDER="ollama-local"
+export OLLAMA_BASE_URL="http://localhost:11434/v1"
+export OLLAMA_MODEL="gemma4:latest"
 go run main.go
 ```
 
@@ -52,7 +52,7 @@ Siehe `.env.example` für alle verfügbaren Konfigurationsoptionen.
 
 ## Features
 
-- ✅ OpenAI-kompatible API (Mistral, OpenAI, Ollama)
+- ✅ Lokale Modelle über Ollama, optional jede OpenAI-kompatible API
 - ✅ Rate Limiting (pro IP und global)
 - ✅ Cost Tracking
 - ✅ Grundwortschatz-Erkennung

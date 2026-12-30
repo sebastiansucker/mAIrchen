@@ -5,7 +5,7 @@ Ein Go-Tool zum Vergleichen verschiedener AI-Modelle für die Generierung von Ki
 ## Features
 
 - ✅ Nutzt die gleiche Logik wie der Hauptserver (geteilte Pakete)
-- ✅ Unterstützt mehrere Provider (Ollama Cloud, Ollama Local, Mistral API)
+- ✅ Unterstützt mehrere Provider (Ollama Local, optional Ollama Cloud und OpenAI-kompatible APIs)
 - ✅ Detaillierte Analyse: Wortanzahl, Grundwortschatz, Absätze, Dialoge
 - ✅ JSON- und Markdown-Reports
 
@@ -22,18 +22,18 @@ go build -o model_comparison model_comparison.go
 Erstelle eine `.env` Datei im `tools/` Ordner:
 
 ```env
-# Ollama Cloud
-OLLAMA_API_KEY=your_api_key
-OLLAMA_MODELS=ministral-3:8b-cloud,mistral:7b
-
-# Ollama Local (optional)
+# Ollama Local
 OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_LOCAL_MODELS=mistral:7b,llama3.2:3b
+OLLAMA_LOCAL_MODELS=gemma4:latest,llama3.2:3b
 
-# Mistral API (optional)
-OPENAI_API_KEY=your_mistral_api_key
-OPENAI_BASE_URL=https://api.mistral.ai/v1
-MISTRAL_MODELS=mistral-small-latest,mistral-large-latest
+# Ollama Cloud (optional)
+# OLLAMA_API_KEY=your_api_key
+# OLLAMA_MODELS=gpt-oss:120b
+
+# Andere OpenAI-kompatible API (optional)
+# OPENAI_API_KEY=your_api_key
+# OPENAI_BASE_URL=https://api.openai.com/v1
+# OPENAI_MODELS=gpt-4o-mini
 ```
 
 ## Verwendung

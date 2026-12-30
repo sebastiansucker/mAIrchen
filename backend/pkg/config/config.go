@@ -25,19 +25,15 @@ func LoadConfig() *Config {
 	case "ollama-cloud":
 		cfg.OpenAIAPIKey = getEnv("OLLAMA_API_KEY", "dummy-key")
 		cfg.OpenAIBaseURL = "https://ollama.com/v1"
-		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "ministral-3:8b-cloud")
+		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "gpt-oss:120b")
 	case "ollama-local":
 		cfg.OpenAIAPIKey = getEnv("OLLAMA_API_KEY", "dummy-key") // needed behind an authenticating proxy, e.g. Open WebUI
 		cfg.OpenAIBaseURL = getEnv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "mistral:7b")
-	case "openai":
+		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "gemma4:latest")
+	default: // "openai": any OpenAI-compatible API
 		cfg.OpenAIAPIKey = getEnv("OPENAI_API_KEY", "")
 		cfg.OpenAIBaseURL = getEnv("OPENAI_BASE_URL", "https://api.openai.com/v1")
 		cfg.DefaultModel = getEnv("OPENAI_MODEL", "gpt-4o-mini")
-	default:
-		cfg.OpenAIAPIKey = getEnv("OPENAI_API_KEY", "")
-		cfg.OpenAIBaseURL = getEnv("OPENAI_BASE_URL", "https://api.mistral.ai/v1")
-		cfg.DefaultModel = getEnv("OPENAI_MODEL", "mistral-large-latest")
 	}
 	
 	return cfg

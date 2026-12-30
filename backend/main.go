@@ -533,7 +533,7 @@ func settleCost(tokensUsed int) {
 }
 
 // costPer1KTokens is a rough EUR estimate per 1000 tokens, overridable via
-// COST_PER_1K_TOKENS for models priced differently from Mistral-small.
+// COST_PER_1K_TOKENS for models priced differently.
 func costPer1KTokens(provider string) float64 {
 	if CostPer1KTokens >= 0 {
 		return CostPer1KTokens
