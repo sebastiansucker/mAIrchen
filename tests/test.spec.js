@@ -538,6 +538,30 @@ test.describe('mAIrchen Error Handling', () => {
   });
 });
 
+test.describe('mAIrchen Loading Animation', () => {
+  test('the book page turns in front of the book in both directions', async ({ page }) => {
+    await page.goto('http://localhost:80');
+    const { still, turning } = await page.evaluate(() => {
+      document.getElementById('loading').style.display = 'flex';
+      const flip = document.querySelector('.book-loader-flip');
+      const height = (el) => el.getBoundingClientRect().height;
+      const [animation] = flip.getAnimations();
+      animation.pause();
+      const { duration } = animation.effect.getComputedTiming();
+      return {
+        still: height(document.querySelector('.book-loader-page.right')),
+        // Upright page on the way to the left and on the way back
+        turning: [0.285, 0.715].map((progress) => {
+          animation.currentTime = progress * duration;
+          return height(flip);
+        }),
+      };
+    });
+    // Perspective: closer to the viewer means taller than the resting page
+    for (const height of turning) expect(height).toBeGreaterThan(still);
+  });
+});
+
 test.describe('mAIrchen Story Form and Download', () => {
   test('mood chips fill the mood field and follow manual input', async ({ page }) => {
     await page.goto('http://localhost:80');
