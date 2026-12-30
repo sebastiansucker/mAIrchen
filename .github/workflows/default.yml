@@ -54,6 +54,11 @@ jobs:
           go test ./... -v -race -coverprofile=coverage.out
           go tool cover -func=coverage.out
 
+      - name: Run tests on tools
+        run: |
+          cd tools
+          go test ./...
+
   e2e:
     name: e2e-tests
     runs-on: ubuntu-latest
@@ -177,7 +182,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           # HEAD is the PR's merge commit, HEAD^1 the target branch
-          if ! git diff --quiet HEAD^1 HEAD -- frontend ':!frontend/sw.js' ':!frontend/nginx.conf' &&
+          if ! git diff --quiet HEAD^1 HEAD -- frontend ':!frontend/sw.js' &&
              ! git diff HEAD^1 HEAD -- frontend/sw.js | grep -q '^+const CACHE_VERSION'; then
             echo "❌ Frontend files changed: bump CACHE_VERSION in frontend/sw.js, otherwise installed clients keep the old version"
             exit 1

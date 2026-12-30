@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 )
 
@@ -30,10 +31,13 @@ func LoadConfig() *Config {
 		cfg.OpenAIAPIKey = getEnv("OLLAMA_API_KEY", "dummy-key") // needed behind an authenticating proxy, e.g. Open WebUI
 		cfg.OpenAIBaseURL = getEnv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
 		cfg.DefaultModel = getEnv("OLLAMA_MODEL", "gemma4:latest")
-	default: // "openai": any OpenAI-compatible API
+	case "openai": // any OpenAI-compatible API
 		cfg.OpenAIAPIKey = getEnv("OPENAI_API_KEY", "")
 		cfg.OpenAIBaseURL = getEnv("OPENAI_BASE_URL", "https://api.openai.com/v1")
 		cfg.DefaultModel = getEnv("OPENAI_MODEL", "gpt-4o-mini")
+	default:
+		// Falling back would silently send user input to an external API.
+		panic(fmt.Sprintf("unknown AI_PROVIDER %q, use ollama-local, ollama-cloud or openai", aiProvider))
 	}
 	
 	return cfg

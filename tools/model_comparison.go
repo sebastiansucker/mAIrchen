@@ -319,14 +319,15 @@ func runTest(gen *story.Generator, testCase TestCase, modelConfig ModelConfig, g
 	}
 
 	// Analyze story
-	wordCount := countWords(generatedStory.Content)
-	paragraphCount := countParagraphs(generatedStory.Content)
-	dialogueCount := countDialogues(generatedStory.Content)
+	content, hasEndeMarker := cutEndeFooter(generatedStory.Content)
+	wordCount := countWords(content)
+	paragraphCount := countParagraphs(content)
+	dialogueCount := countDialogues(content)
 
-	gwsAnalysis := analyzeGrundwortschatz(generatedStory.Content, generatedStory.Grundwortschatz, gwsDict)
-	qualityAssessment := assessQuality(generatedStory.Content, generatedStory.Title, paragraphCount)
+	gwsAnalysis := analyzeGrundwortschatz(content, generatedStory.Grundwortschatz, gwsDict)
+	qualityAssessment := assessQuality(content, generatedStory.Title, paragraphCount, hasEndeMarker)
 
-	preview := generatedStory.Content
+	preview := content
 	if len(preview) > 200 {
 		preview = preview[:200] + "..."
 	}
@@ -405,7 +406,15 @@ func analyzeGrundwortschatz(text string, foundWords []string, gwsDict map[string
 	}
 }
 
-func assessQuality(content string, title string, paragraphCount int) QualityAssessment {
+// cutEndeFooter removes the footer that the story package puts in place of the
+// model's ENDE marker, so it is not rated as story text, and reports whether
+// the marker was there.
+func cutEndeFooter(content string) (string, bool) {
+	body, found := strings.CutSuffix(strings.TrimSpace(content), "★ ENDE ★")
+	return strings.TrimSpace(body), found
+}
+
+func assessQuality(content string, title string, paragraphCount int, hasEndeMarker bool) QualityAssessment {
 	issues := []string{}
 	endingIndicators := []string{}
 	
@@ -437,10 +446,6 @@ func assessQuality(content string, title string, paragraphCount int) QualityAsse
 	} else {
 		lastPart = contentLower
 	}
-	
-	// Check if original response contained ENDE marker (before it was removed)
-	hasEndeMarker := strings.Contains(contentLower, "ende\n") || 
-		strings.HasSuffix(strings.TrimSpace(contentLower), "ende")
 	
 	if hasEndeMarker {
 		endingIndicators = append(endingIndicators, "ENDE-Marker gefunden")
@@ -556,6 +561,37 @@ func assessQuality(content string, title string, paragraphCount int) QualityAsse
 	}
 }
 
+// averages holds the mean values over the successful tests of one model
+type averages struct {
+	count, endeMarkers        int
+	time, words, gws, quality float64
+}
+
+func averageResults(tests []TestResult) averages {
+	var a averages
+	for _, test := range tests {
+		if !test.Success {
+			continue
+		}
+		a.count++
+		a.time += test.GenerationTime
+		a.words += float64(test.WordCount)
+		a.gws += test.Grundwortschatz.Percentage
+		a.quality += test.Quality.QualityScore
+		if test.Quality.HasEndeMarker {
+			a.endeMarkers++
+		}
+	}
+	if a.count > 0 {
+		n := float64(a.count)
+		a.time /= n
+		a.words /= n
+		a.gws /= n
+		a.quality /= n
+	}
+	return a
+}
+
 func printSummary(allResults []ModelResults) {
 	log.Printf("\n%s\n", strings.Repeat("=", 80))
 	log.Println("📊 ZUSAMMENFASSUNG DER TESTERGEBNISSE")
@@ -567,33 +603,12 @@ func printSummary(allResults []ModelResults) {
 	log.Printf("%s\n", strings.Repeat("-", 80))
 
 	for _, modelResult := range allResults {
-		successfulTests := 0
-		var totalTime, totalWords, totalGWSPerc, totalQualityScore float64
-		endeMarkerCount := 0
-
-		for _, test := range modelResult.Tests {
-			if test.Success {
-				successfulTests++
-				totalTime += test.GenerationTime
-				totalWords += float64(test.WordCount)
-				totalGWSPerc += test.Grundwortschatz.Percentage
-				totalQualityScore += test.Quality.QualityScore
-				if test.Quality.HasEndeMarker {
-					endeMarkerCount++
-				}
-			}
-		}
-
-		if successfulTests > 0 {
-			avgTime := totalTime / float64(successfulTests)
-			avgWords := totalWords / float64(successfulTests)
-			avgGWS := totalGWSPerc / float64(successfulTests)
-			avgQuality := totalQualityScore / float64(successfulTests)
-
+		avg := averageResults(modelResult.Tests)
+		if avg.count > 0 {
 			modelName := fmt.Sprintf("%s (%s)", modelResult.Model, modelResult.Provider)
 			log.Printf("%-35s | %6.1fs | %8.0f | %6.1f%% | %6.0f | %3d/%d\n",
-				modelName, avgTime, avgWords, avgGWS, avgQuality,
-				endeMarkerCount, successfulTests)
+				modelName, avg.time, avg.words, avg.gws, avg.quality,
+				avg.endeMarkers, avg.count)
 		}
 	}
 
@@ -693,25 +708,8 @@ func generateReport(allResults []ModelResults) {
 	sb.WriteString("|--------|----------|------------|----------|-------|----------|--------|\n")
 
 	for _, modelResult := range allResults {
-		successfulTests := 0
-		var totalTime, totalWords, totalGWSPerc, totalQualityScore float64
-
-		for _, test := range modelResult.Tests {
-			if test.Success {
-				successfulTests++
-				totalTime += test.GenerationTime
-				totalWords += float64(test.WordCount)
-				totalGWSPerc += test.Grundwortschatz.Percentage
-				totalQualityScore += test.Quality.QualityScore
-			}
-		}
-
-		if successfulTests > 0 {
-			avgTime := totalTime / float64(successfulTests)
-			avgWords := totalWords / float64(successfulTests)
-			avgGWS := totalGWSPerc / float64(successfulTests)
-			avgQuality := totalQualityScore / float64(successfulTests)
-
+		avg := averageResults(modelResult.Tests)
+		if avg.count > 0 {
 			providerIcon := "🔧"
 			switch modelResult.Provider {
 			case "openai":
@@ -722,7 +720,7 @@ func generateReport(allResults []ModelResults) {
 
 			fmt.Fprintf(&sb, "| %s | %s %s | %.1f | %.0f | %.1f%% | %.0f | %d/%d |\n",
 				modelResult.Model, providerIcon, modelResult.Provider,
-				avgTime, avgWords, avgGWS, avgQuality, successfulTests, len(modelResult.Tests))
+				avg.time, avg.words, avg.gws, avg.quality, avg.count, len(modelResult.Tests))
 		}
 	}
 
@@ -791,50 +789,24 @@ func generateReport(allResults []ModelResults) {
 	sb.WriteString("\n## 🏆 Empfehlungen\n\n")
 
 	if len(allResults) > 0 {
-		// Find fastest model
-		var fastest *ModelResults
-		fastestAvg := 999999.0
+		// Find fastest model and best GWS
+		var fastest, bestGWS *ModelResults
+		var fastestAvg, bestGWSAvg float64
 		for i := range allResults {
-			total := 0.0
-			count := 0
-			for _, test := range allResults[i].Tests {
-				if test.Success {
-					total += test.GenerationTime
-					count++
-				}
+			avg := averageResults(allResults[i].Tests)
+			if avg.count == 0 {
+				continue
 			}
-			if count > 0 {
-				avg := total / float64(count)
-				if avg < fastestAvg {
-					fastestAvg = avg
-					fastest = &allResults[i]
-				}
+			if fastest == nil || avg.time < fastestAvg {
+				fastestAvg, fastest = avg.time, &allResults[i]
+			}
+			if avg.gws > bestGWSAvg {
+				bestGWSAvg, bestGWS = avg.gws, &allResults[i]
 			}
 		}
 		if fastest != nil {
 			fmt.Fprintf(&sb, "- **⚡ Schnellstes Modell:** %s (%s) - %.1fs\n",
 				fastest.Model, fastest.Provider, fastestAvg)
-		}
-
-		// Find best GWS
-		var bestGWS *ModelResults
-		bestGWSAvg := 0.0
-		for i := range allResults {
-			total := 0.0
-			count := 0
-			for _, test := range allResults[i].Tests {
-				if test.Success {
-					total += test.Grundwortschatz.Percentage
-					count++
-				}
-			}
-			if count > 0 {
-				avg := total / float64(count)
-				if avg > bestGWSAvg {
-					bestGWSAvg = avg
-					bestGWS = &allResults[i]
-				}
-			}
 		}
 		if bestGWS != nil {
 			fmt.Fprintf(&sb, "- **📚 Bester Grundwortschatz:** %s (%s) - %.1f%%\n",

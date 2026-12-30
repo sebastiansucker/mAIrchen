@@ -5,7 +5,7 @@ Go-Implementierung des mAIrchen Backends.
 ## Entwicklung
 
 ### Voraussetzungen
-- Go 1.25 oder höher (CI/Docker-Build nutzen 1.26)
+- Go 1.26 oder höher (CI/Docker-Build nutzen 1.27)
 - Docker und Docker Compose (optional)
 
 ### Lokal ausführen

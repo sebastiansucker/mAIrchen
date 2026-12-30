@@ -8,7 +8,7 @@
  * Caches werden beim `activate`-Event automatisch gelöscht, damit iOS/Chrome
  * nicht auf einer alten Version hängen bleiben.
  */
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const CACHE_NAME = `mairchen-${CACHE_VERSION}`;
 
 // Alle Pfade sind relativ, damit der Service Worker unabhängig vom
@@ -24,7 +24,10 @@ const APP_SHELL = [
     './manifest.webmanifest',
     './app_icon.png',
     './app_icon.svg',
-    './logo.png',
+    './fonts/quicksand-latin-wght-normal.woff2',
+    './fonts/quicksand-latin-ext-wght-normal.woff2',
+    './fonts/karla-latin-wght-normal.woff2',
+    './fonts/karla-latin-ext-wght-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {

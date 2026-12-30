@@ -202,8 +202,8 @@ mAIrchen/
 │   ├── app.js          # JavaScript Logik
 │   ├── sw-register.js  # Service-Worker-Registrierung (index.html & about.html)
 │   ├── sw.js           # Service Worker: App-Shell offline verfügbar machen
-│   ├── manifest.webmanifest  # PWA-Manifest (Name, Icons, Theme-Farbe)
-│   └── nginx.conf      # Frontend Nginx Config
+│   ├── fonts/          # Schriften (Quicksand, Karla), lokal statt von Google
+│   └── manifest.webmanifest  # PWA-Manifest (Name, Icons, Theme-Farbe)
 ├── tools/
 │   └── model_comparison.go  # Benchmark-Tool für Model-Vergleiche
 └── docker/
@@ -261,12 +261,12 @@ golangci-lint run
 ```
 
 ### Frontend lokal testen
-Das Frontend benötigt das Backend auf Port 8000:
+Nur die Oberfläche, ohne Backend (Vorschläge und Geschichten funktionieren so nicht):
 ```bash
 cd frontend
 python -m http.server 8080
 ```
-Dann im Browser: http://localhost:8080
+Dann im Browser: http://localhost:8080. Für die ganze App `docker-compose up --build -d` nutzen.
 
 ### Container neu bauen nach Änderungen
 ```bash
@@ -285,11 +285,11 @@ go run model_comparison.go
 Umgebungsvariablen in `.env`:
 
 ### AI Provider
-- `AI_PROVIDER`: `ollama-local`, optional `ollama-cloud` oder `openai` (Standard mit `docker-compose.yml`: ollama-local; ohne Angabe beim direkten Start von Image oder Backend: openai)
+- `AI_PROVIDER`: `ollama-local`, optional `ollama-cloud` oder `openai` (Standard mit `docker-compose.yml`: ollama-local; ohne Angabe beim direkten Start von Image oder Backend: openai). Unbekannte Werte brechen den Start ab.
 
 ### Ollama Local
-- `OLLAMA_BASE_URL`: URL zu lokaler Ollama-Instanz (Standard: http://host.docker.internal:11434/v1)
-- `OLLAMA_MODEL`: Modell (Empfohlen: gemma4:latest)
+- `OLLAMA_BASE_URL`: URL zu lokaler Ollama-Instanz (Standard mit `docker-compose.yml`: http://host.docker.internal:11434/v1, sonst http://localhost:11434/v1)
+- `OLLAMA_MODEL`: Modell (Standard: gemma4:latest)
 - `OLLAMA_API_KEY`: Optional, nur nötig wenn Ollama hinter einer Authentifizierung liegt, z.B. Open WebUI (`OLLAMA_BASE_URL=https://<open-webui>/ollama/v1`)
 
 ### Optional: Ollama Cloud
@@ -303,7 +303,7 @@ Mit `AI_PROVIDER=openai` lässt sich jeder Anbieter mit OpenAI-kompatibler API e
 - `OPENAI_MODEL`: Modell (Standard: gpt-4o-mini)
 
 ### Sicherheit
-- `ALLOWED_ORIGINS`: Erlaubte CORS Origins (Standard: http://localhost,http://localhost:80)
+- `ALLOWED_ORIGINS`: Erlaubte CORS Origins (Standard mit `docker-compose.yml`: http://localhost). Die eigene Adresse der App ist immer erlaubt.
 - `RATE_LIMIT_PER_IP`: Anfragen pro Stunde pro IP (Standard: 10)
 - `GLOBAL_DAILY_LIMIT`: Max Anfragen pro Tag (Standard: 1000)
 - `MAX_STORY_LENGTH`: Max Story-Länge in Minuten (Standard: 15)
