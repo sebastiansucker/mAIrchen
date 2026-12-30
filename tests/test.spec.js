@@ -27,16 +27,7 @@ async function mockStory(page, events) {
   return requests;
 }
 
-function doneEvent(parameters = {}) {
-  return {
-    type: 'done',
-    grundwortschatz: ['Hase', 'Wald'],
-    parameters: {
-      thema: 'Freundschaft', personen_tiere: 'Ein kleiner Hase', ort: 'im Wald',
-      stimmung: 'fröhlich', stil: '', laenge: 10, klassenstufe: '34', ...parameters,
-    },
-  };
-}
+const DONE_EVENT = { type: 'done', grundwortschatz: ['Hase', 'Wald'] };
 
 // Dismisses alert()s and returns their texts
 function collectAlerts(page) {
@@ -467,6 +458,14 @@ test.describe('mAIrchen PWA', () => {
     await page.reload();
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
+    // API answers must never come from the cache, /api without a slash included
+    const cachedApi = await page.evaluate(async () => {
+      await (await fetch('/api')).text();
+      await new Promise((resolve) => setTimeout(resolve, 300)); // the worker stores in the background
+      return (await caches.match('/api')) !== undefined;
+    });
+    expect(cachedApi).toBe(false);
+
     await context.setOffline(true);
     await page.reload();
 
@@ -526,6 +525,43 @@ test.describe('mAIrchen Error Handling', () => {
     });
   }
 
+  test('lost connections are reported in German', async ({ page }) => {
+    const alerts = collectAlerts(page);
+    const message = 'Keine Verbindung zum Server. Bitte prüfe das Internet und versuche es noch einmal.';
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+
+    await page.route('**/api/generate-story', (route) => route.abort('internetdisconnected'));
+    await page.click('#generate-btn');
+    await expect.poll(() => alerts).toEqual([message]);
+
+    // Cut off in the middle of an event
+    await page.route('**/api/generate-story', (route) => route.fulfill({ body: '{"type":"title","ti' }));
+    await page.click('#generate-btn');
+    await expect.poll(() => alerts).toEqual([message, message]);
+  });
+
+  test('a story that breaks off shows its own details and can be saved', async ({ page }) => {
+    const alerts = collectAlerts(page);
+    await mockStory(page, [{ type: 'title', title: 'Erste' }, { type: 'chunk', text: 'Text.' }, DONE_EVENT]);
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('#generate-btn');
+    await page.waitForSelector('#story-display[data-stream-complete="true"]');
+    await expect(page.locator('#info-grundwortschatz')).toHaveText('Hase, Wald');
+    await page.click('#new-story-btn');
+
+    await mockStory(page, [...start, { type: 'error', detail: 'Abgebrochen.' }]);
+    await page.fill('#thema', 'Mut');
+    await page.click('#generate-btn');
+    await expect.poll(() => alerts).toEqual(['Abgebrochen.']);
+    await expect(page.locator('#info-thema')).toHaveText('Mut');
+    await expect(page.locator('#info-grundwortschatz')).toHaveText('–');
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#share-btn')]);
+    expect(await readFile(await download.path(), 'utf8')).toContain(text);
+  });
+
   test('failing random suggestions are reported and leave the form alone', async ({ page }) => {
     const alerts = collectAlerts(page);
     await page.route('**/api/random', (route) => route.fulfill({ status: 500, json: { detail: 'kaputt' } }));
@@ -584,7 +620,7 @@ test.describe('mAIrchen Story Form and Download', () => {
   });
 
   test('sends the selected grade and length and shows them on the story', async ({ page }) => {
-    const requests = await mockStory(page, [{ type: 'title', title: 'T' }, { type: 'chunk', text: 'Text.' }, doneEvent()]);
+    const requests = await mockStory(page, [{ type: 'title', title: 'T' }, { type: 'chunk', text: 'Text.' }, DONE_EVENT]);
     await page.goto('http://localhost:80');
     await fillForm(page);
     await page.click('.grade-btn[data-grade="12"]');
@@ -609,7 +645,7 @@ test.describe('mAIrchen Story Form and Download', () => {
     await expect(page.locator('#story-display')).toBeHidden();
     await expect(page.locator('#thema')).toHaveValue('Freundschaft');
 
-    await mockStory(page, [{ type: 'title', title: 'Zweite' }, { type: 'chunk', text: 'Neuer Text.' }, doneEvent()]);
+    await mockStory(page, [{ type: 'title', title: 'Zweite' }, { type: 'chunk', text: 'Neuer Text.' }, DONE_EVENT]);
     await page.click('#generate-btn');
     await page.waitForSelector('#story-display[data-stream-complete="true"]');
     await expect(page.locator('#story-title')).toHaveText('Zweite');
@@ -626,10 +662,12 @@ test.describe('mAIrchen Story Form and Download', () => {
     await mockStory(page, [
       { type: 'title', title: `Titel ${html}` },
       { type: 'chunk', text: `A ${html}\n` },
-      doneEvent({ thema: html, stil: html }),
+      DONE_EVENT,
     ]);
     await page.goto('http://localhost:80');
     await fillForm(page);
+    await page.fill('#thema', html);
+    await page.fill('#stil', html);
     await page.click('#generate-btn');
     await page.waitForSelector('#story-display[data-stream-complete="true"]');
 

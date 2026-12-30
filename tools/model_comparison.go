@@ -216,7 +216,7 @@ func loadModelConfigs() []ModelConfig {
 	configs := make([]ModelConfig, 0)
 
 	// Check for Ollama Cloud
-	if apiKey := os.Getenv("OLLAMA_API_KEY"); apiKey != "" {
+	if apiKey := os.Getenv("OLLAMA_CLOUD_API_KEY"); apiKey != "" {
 		models := os.Getenv("OLLAMA_MODELS")
 		if models == "" {
 			models = "gpt-oss:120b"
@@ -237,6 +237,11 @@ func loadModelConfigs() []ModelConfig {
 
 	// Check for Ollama Local
 	if baseURL := os.Getenv("OLLAMA_BASE_URL"); baseURL != "" {
+		// As in the app, OLLAMA_API_KEY belongs to this server (e.g. Open WebUI)
+		apiKey := os.Getenv("OLLAMA_API_KEY")
+		if apiKey == "" {
+			apiKey = "dummy-key"
+		}
 		models := os.Getenv("OLLAMA_LOCAL_MODELS")
 		if models == "" {
 			models = "gemma4:latest"
@@ -248,7 +253,7 @@ func loadModelConfigs() []ModelConfig {
 					Name:     model,
 					Provider: "ollama-local",
 					Model:    model,
-					APIKey:   "dummy-key",
+					APIKey:   apiKey,
 					BaseURL:  baseURL,
 				})
 			}

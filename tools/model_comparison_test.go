@@ -49,3 +49,16 @@ func fakeLLM(t *testing.T, answer string) *httptest.Server {
 	t.Cleanup(server.Close)
 	return server
 }
+
+// OLLAMA_API_KEY may be an Open WebUI key; it must never reach ollama.com.
+func TestLoadModelConfigs_LocalKeyStaysLocal(t *testing.T) {
+	t.Setenv("OLLAMA_API_KEY", "local-key")
+	t.Setenv("OLLAMA_BASE_URL", "http://local/v1")
+	t.Setenv("OLLAMA_CLOUD_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY", "")
+
+	configs := loadModelConfigs()
+	if len(configs) != 1 || configs[0].BaseURL != "http://local/v1" || configs[0].APIKey != "local-key" {
+		t.Errorf("expected only the local server with its key, got %+v", configs)
+	}
+}

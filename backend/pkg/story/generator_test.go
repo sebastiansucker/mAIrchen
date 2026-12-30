@@ -444,12 +444,6 @@ func TestGenerate_ReturnsParsedStory(t *testing.T) {
 	if generated.TokensUsed != 1500 {
 		t.Errorf("expected 1500 tokens, got %d", generated.TokensUsed)
 	}
-	if generated.Provider != "openai" {
-		t.Errorf("expected the provider to be carried over, got %q", generated.Provider)
-	}
-	if generated.GenerationTime < 0 {
-		t.Errorf("expected a non-negative generation time, got %v", generated.GenerationTime)
-	}
 
 	// The Grundwortschatz scan runs over the assembled story, so it can only
 	// work if the streaming path accumulated the text correctly.
@@ -505,7 +499,7 @@ func TestGenerate_ModelSelection(t *testing.T) {
 			frames := append(contentFrames("TITEL: T\nText.\n"), usageFrame(10), "[DONE]")
 			server := sseServer(t, frames, &sent)
 
-			generated, err := NewGenerator(testConfig(server.URL)).Generate(
+			_, err := NewGenerator(testConfig(server.URL)).Generate(
 				context.Background(),
 				prompt.StoryRequest{Thema: "Mut", Laenge: 5, Klassenstufe: "12", Model: tt.requested},
 				StreamCallbacks{OnTitle: func(string) {}, OnChunk: func(string) {}},
@@ -516,9 +510,6 @@ func TestGenerate_ModelSelection(t *testing.T) {
 
 			if sent.Model != tt.expectModel {
 				t.Errorf("expected model %q to be requested, got %q", tt.expectModel, sent.Model)
-			}
-			if generated.Model != tt.expectModel {
-				t.Errorf("expected model %q to be reported, got %q", tt.expectModel, generated.Model)
 			}
 		})
 	}
@@ -764,41 +755,5 @@ func TestNewGenerator(t *testing.T) {
 	}
 	if len(generator.gwsDict) == 0 {
 		t.Error("GWS dictionary should not be empty")
-	}
-}
-
-func TestStory_Structure(t *testing.T) {
-	// Setup
-	story := &Story{
-		Title:           "Der Hund",
-		Content:         "Es war einmal...",
-		Grundwortschatz: []string{"Hund", "Haus"},
-		Model:           "gpt-4",
-		Provider:        "openai",
-		TokensUsed:      150,
-		GenerationTime:  2.5,
-	}
-
-	// Assert
-	if story.Title != "Der Hund" {
-		t.Errorf("Expected Title 'Der Hund', got '%s'", story.Title)
-	}
-	if story.Content != "Es war einmal..." {
-		t.Errorf("Expected Content 'Es war einmal...', got '%s'", story.Content)
-	}
-	if len(story.Grundwortschatz) != 2 {
-		t.Errorf("Expected 2 GWS words, got %d", len(story.Grundwortschatz))
-	}
-	if story.Model != "gpt-4" {
-		t.Errorf("Expected Model 'gpt-4', got '%s'", story.Model)
-	}
-	if story.Provider != "openai" {
-		t.Errorf("Expected Provider 'openai', got '%s'", story.Provider)
-	}
-	if story.TokensUsed != 150 {
-		t.Errorf("Expected TokensUsed 150, got %d", story.TokensUsed)
-	}
-	if story.GenerationTime != 2.5 {
-		t.Errorf("Expected GenerationTime 2.5, got %f", story.GenerationTime)
 	}
 }

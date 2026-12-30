@@ -8,7 +8,7 @@
  * Caches werden beim `activate`-Event automatisch gelöscht, damit iOS/Chrome
  * nicht auf einer alten Version hängen bleiben.
  */
-const CACHE_VERSION = 'v9';
+const CACHE_VERSION = 'v10';
 const CACHE_NAME = `mairchen-${CACHE_VERSION}`;
 
 // Alle Pfade sind relativ, damit der Service Worker unabhängig vom
@@ -65,7 +65,7 @@ self.addEventListener('fetch', (event) => {
     // Backend-API und Health-Check immer frisch aus dem Netzwerk holen, nie
     // aus dem Cache - Story-Generierung und Statusdaten dürfen im Cache
     // niemals einen veralteten Stand vortäuschen.
-    if (url.pathname.startsWith('/api/') || url.pathname === '/health') {
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/') || url.pathname === '/health') {
         event.respondWith(fetch(request));
         return;
     }

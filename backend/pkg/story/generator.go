@@ -24,10 +24,7 @@ type Story struct {
 	Title           string   `json:"title"`
 	Content         string   `json:"content"`
 	Grundwortschatz []string `json:"grundwortschatz"`
-	Model           string   `json:"model"`
-	Provider        string   `json:"provider"`
 	TokensUsed      int      `json:"tokens_used"`
-	GenerationTime  float64  `json:"generation_time"`
 }
 
 // StreamCallbacks are invoked as the story is generated: OnTitle exactly
@@ -68,8 +65,6 @@ const maxFallbackTitleLen = 80
 // error together with a Story that only carries TokensUsed, because those
 // tokens are billed anyway.
 func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb StreamCallbacks) (*Story, error) {
-	startTime := time.Now()
-
 	// Use configured model if not specified in request
 	model := req.Model
 	if model == "" {
@@ -157,16 +152,11 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 	}
 	gwsWords := analysis.FindGrundwortschatzInText(body, gwsDict)
 
-	generationTime := time.Since(startTime).Seconds()
-
 	return &Story{
 		Title:           title,
 		Content:         storyText,
 		Grundwortschatz: gwsWords,
-		Model:           model,
-		Provider:        g.config.AIProvider,
 		TokensUsed:      tokensUsed,
-		GenerationTime:  generationTime,
 	}, nil
 }
 
