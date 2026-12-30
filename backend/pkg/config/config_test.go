@@ -139,28 +139,15 @@ func TestLoadConfig_UnsetProviderDefaultsToOpenAIBranch(t *testing.T) {
 	}
 }
 
-// An AI_PROVIDER value that is not one of the three documented ones is treated
-// like "openai".
-func TestLoadConfig_UnknownProviderFallsBackToOpenAI(t *testing.T) {
-	t.Setenv("AI_PROVIDER", "some-unknown-provider")
-	t.Setenv("OPENAI_API_KEY", "fallback-key")
-	_ = os.Unsetenv("OPENAI_BASE_URL")
-	_ = os.Unsetenv("OPENAI_MODEL")
-
-	cfg := LoadConfig()
-
-	if cfg.AIProvider != "some-unknown-provider" {
-		t.Errorf("Expected the raw AIProvider to be preserved, got '%s'", cfg.AIProvider)
-	}
-	if cfg.OpenAIAPIKey != "fallback-key" {
-		t.Errorf("Expected OpenAIAPIKey 'fallback-key', got '%s'", cfg.OpenAIAPIKey)
-	}
-	if cfg.OpenAIBaseURL != "https://api.openai.com/v1" {
-		t.Errorf("Expected the OpenAI base URL, got '%s'", cfg.OpenAIBaseURL)
-	}
-	if cfg.DefaultModel != "gpt-4o-mini" {
-		t.Errorf("Expected DefaultModel 'gpt-4o-mini', got '%s'", cfg.DefaultModel)
-	}
+// A typo like "ollama" must not silently send user input to OpenAI.
+func TestLoadConfig_UnknownProviderStopsStartup(t *testing.T) {
+	t.Setenv("AI_PROVIDER", "ollama")
+	defer func() {
+		if recover() == nil {
+			t.Error("expected LoadConfig to panic on an unknown AI_PROVIDER")
+		}
+	}()
+	LoadConfig()
 }
 
 // Each documented provider has to supply working defaults without any

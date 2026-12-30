@@ -340,6 +340,19 @@ test.describe('mAIrchen PWA', () => {
     expect(appResponse.headers()['cache-control']).not.toContain('immutable');
   });
 
+  test('HTML is revalidated and fonts come from the app itself', async ({ page, request }) => {
+    const htmlResponse = await request.get('http://localhost:80/');
+    expect(htmlResponse.headers()['cache-control']).toContain('no-cache');
+
+    const external = [];
+    page.on('request', (r) => { if (!r.url().startsWith('http://localhost')) external.push(r.url()); });
+    await page.goto('http://localhost:80');
+    await page.evaluate(() => Promise.all(['700 1em Quicksand', '400 1em Karla'].map((f) => document.fonts.load(f))));
+    const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
+    expect(loaded).toEqual(expect.arrayContaining(['Quicksand', 'Karla']));
+    expect(external).toEqual([]);
+  });
+
   test('index.html and about.html link the manifest and theme color', async ({ page }) => {
     for (const path of ['/', '/about.html']) {
       await page.goto(`http://localhost:80${path}`);

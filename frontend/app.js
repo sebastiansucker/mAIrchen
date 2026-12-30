@@ -61,7 +61,7 @@ moodChips.forEach(chip => {
 // Manuelle Eingabe hebt die Chip-Auswahl auf, wenn sie nicht mehr passt
 stimmungInput.addEventListener('input', () => {
     moodChips.forEach(c => {
-        c.classList.toggle('active', c.dataset.mood === stimmungInput.value);
+        c.classList.toggle('active', c.dataset.mood.toLowerCase() === stimmungInput.value.toLowerCase());
     });
 });
 
@@ -166,7 +166,7 @@ async function getRandomSuggestions() {
         stilInput.value = data.stil;
 
         moodChips.forEach(c => {
-            c.classList.toggle('active', c.dataset.mood === data.stimmung);
+            c.classList.toggle('active', c.dataset.mood.toLowerCase() === data.stimmung.toLowerCase());
         });
         requiredFields.forEach(clearFieldError);
 
@@ -189,10 +189,9 @@ async function getRandomSuggestions() {
 // unabhängig vom Netzwerk-Timing angezeigt, damit der Text gleichmäßig
 // "geschrieben" wirkt statt in Netzwerk-Bursts zu erscheinen.
 // Solange der Stream noch läuft, wird mit einer sanften Grundrate enthüllt.
-// Sobald der Stream fertig ist (streamComplete), wird die Portionsgröße so
-// berechnet, dass der GESAMTE Rest garantiert innerhalb von
-// REVEAL_MAX_CATCHUP_MS fertig angezeigt ist - unabhängig davon, wie viel
-// noch übrig ist. Ohne das würde eine feste oder nur asymptotisch wachsende
+// Sobald der Stream fertig ist, wird die Portionsgröße einmalig so berechnet,
+// dass der GESAMTE Rest innerhalb von REVEAL_MAX_CATCHUP_MS fertig angezeigt
+// ist - unabhängig davon, wie viel noch übrig ist. Ohne das würde eine feste oder nur asymptotisch wachsende
 // Rate bei langen Geschichten (mehrere tausend Zeichen) die Animation
 // minutenlang hinter dem bereits fertigen Text herhinken lassen.
 const REVEAL_BASE_CHARS_PER_TICK = 2;
@@ -201,6 +200,7 @@ const REVEAL_MAX_CATCHUP_MS = 8000;
 
 let revealQueue = '';
 let revealTimer = null;
+let revealCharsPerTick = REVEAL_BASE_CHARS_PER_TICK;
 let streamComplete = false;
 let currentParagraphEl = null;
 let currentWordEl = null;
@@ -428,6 +428,10 @@ function onStoryDone(grundwortschatz, parameters) {
         infoGrundwortschatz.textContent = 'Keine gefunden';
     }
 
+    // Einmalig festlegen: aus dem schrumpfenden Rest neu berechnet, würde das
+    // Tempo ständig sinken und REVEAL_MAX_CATCHUP_MS weit überschritten.
+    revealCharsPerTick = Math.max(REVEAL_BASE_CHARS_PER_TICK,
+        Math.ceil(revealQueue.length / (REVEAL_MAX_CATCHUP_MS / REVEAL_INTERVAL_MS)));
     streamComplete = true;
 }
 
@@ -439,6 +443,7 @@ function handleStreamError(message) {
 function startRevealLoop() {
     stopRevealLoop();
     streamComplete = false;
+    revealCharsPerTick = REVEAL_BASE_CHARS_PER_TICK;
     revealTimer = setInterval(tickReveal, REVEAL_INTERVAL_MS);
 }
 
@@ -459,16 +464,8 @@ function tickReveal() {
         return;
     }
 
-    let charsPerTick = REVEAL_BASE_CHARS_PER_TICK;
-    if (streamComplete) {
-        // Kein weiterer Nachschub mehr zu erwarten - den bekannten Rest in
-        // einer festen Zeitspanne abbauen, egal wie groß er ist.
-        const remainingTicks = Math.max(1, Math.ceil(REVEAL_MAX_CATCHUP_MS / REVEAL_INTERVAL_MS));
-        charsPerTick = Math.max(charsPerTick, Math.ceil(revealQueue.length / remainingTicks));
-    }
-
-    const take = revealQueue.slice(0, charsPerTick);
-    revealQueue = revealQueue.slice(charsPerTick);
+    const take = revealQueue.slice(0, revealCharsPerTick);
+    revealQueue = revealQueue.slice(revealCharsPerTick);
     appendRevealedText(take);
 }
 
@@ -632,7 +629,6 @@ function downloadStory() {
 <meta charset="UTF-8">
 <title>${escapeHtml(currentStory.title)} - mAIrchen</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&family=Karla:wght@400;600&display=swap');
 body{margin:0;background:oklch(0.97 0.012 68);color:oklch(0.26 0.02 50);font-family:'Karla',sans-serif;padding:40px 20px;}
 .wrap{max-width:640px;margin:0 auto;}
 .badges{display:flex;gap:8px;margin-bottom:16px;}
@@ -701,18 +697,3 @@ function showInputForm() {
     inputForm.style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-
-// Initiale Ladung - überprüfe API-Verbindung
-async function checkAPIConnection() {
-    try {
-        const response = await fetch(`${API_URL}/health`);
-        if (!response.ok) {
-            console.warn('API ist nicht erreichbar');
-        }
-    } catch (error) {
-        console.warn('API-Verbindung konnte nicht hergestellt werden:', error);
-    }
-}
-
-// Beim Laden der Seite
-checkAPIConnection();

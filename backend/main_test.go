@@ -1010,3 +1010,48 @@ func TestGetEnvHelpers(t *testing.T) {
 		}
 	})
 }
+
+// A silent model must not leave the connection idle: proxies would cut it.
+func TestHandleGenerateStory_SendsHeartbeatsWhileWaiting(t *testing.T) {
+	resetLimits(t)
+	origInterval := heartbeatInterval
+	heartbeatInterval = 5 * time.Millisecond
+	t.Cleanup(func() { heartbeatInterval = origInterval })
+
+	llm := fakeLLM(t, "TITEL: Titel\nEine Geschichte.\nENDE\n", 100)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		llm.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer slow.Close()
+
+	rateLimitLock.Lock()
+	appConfig = &config.Config{AIProvider: "openai", DefaultModel: "test-model", OpenAIBaseURL: slow.URL}
+	storyGenerator = story.NewGenerator(appConfig)
+	rateLimitLock.Unlock()
+
+	w := postStory(t, `{"thema":"Mut","personen_tiere":"Hase","ort":"Wald","stimmung":"froh","laenge":5,"klassenstufe":"12"}`)
+
+	if !strings.HasPrefix(w.Body.String(), "\n") {
+		t.Errorf("expected blank heartbeat lines before the title, got %q", w.Body.String())
+	}
+	events := readNDJSON(t, w.Body.String())
+	if len(events) == 0 || events[len(events)-1]["type"] != "done" {
+		t.Errorf("heartbeats must not disturb the event stream, got %v", events)
+	}
+}
+
+// The deployed Nginx keeps the port in Host, so the app also works on
+// e.g. -p 8080:80 without listing that origin.
+func TestCORS_AllowsSameOriginOnCustomPort(t *testing.T) {
+	for host, want := range map[string]int{"192.168.1.5:8080": http.StatusBadRequest, "other.example": http.StatusForbidden} {
+		req := httptest.NewRequest(http.MethodPost, "/api/generate-story", strings.NewReader("{}"))
+		req.Host = host
+		req.Header.Set("Origin", "http://192.168.1.5:8080")
+		w := httptest.NewRecorder()
+		setupRouter().ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("Host %s: expected %d, got %d", host, want, w.Code)
+		}
+	}
+}
