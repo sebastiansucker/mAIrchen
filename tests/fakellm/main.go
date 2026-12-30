@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Uses the same TITEL:/ENDE markers the real prompt asks for, and plenty of
@@ -40,8 +41,12 @@ func main() {
 			w.(http.Flusher).Flush()
 		}
 		// One chunk per line, like a real model streaming tokens.
-		for _, line := range strings.SplitAfter(story, "\n") {
+		for i, line := range strings.SplitAfter(story, "\n") {
 			send(chunk{Choices: []map[string]any{{"index": 0, "delta": map[string]string{"content": line}}}})
+			if i == 3 { // first paragraph done
+				// Lets the E2E suite tell live streaming from a buffered response.
+				time.Sleep(time.Second)
+			}
 		}
 		send(chunk{Choices: []map[string]any{}, Usage: map[string]int{"prompt_tokens": 100, "completion_tokens": 200, "total_tokens": 300}})
 		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
