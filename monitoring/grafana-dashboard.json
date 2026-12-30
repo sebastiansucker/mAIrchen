@@ -10,8 +10,8 @@
   "editable": true,
   "refresh": "5m",
   "time": {
-    "from": "now-6d/d",
-    "to": "now/d"
+    "from": "now-7d",
+    "to": "now"
   },
   "templating": {
     "list": [
@@ -351,7 +351,7 @@
             "type": "loki",
             "uid": "${datasource}"
           },
-          "expr": "sum by (ergebnis) (count_over_time({app=\"mairchen\"} |= `\"msg\":\"story\"` | json [$__interval]))",
+          "expr": "sum by (ergebnis) (count_over_time({app=\"mairchen\"} |= `\"msg\":\"story\"` | json [$__interval] offset -$__interval))",
           "legendFormat": "{{ergebnis}}",
           "queryType": "range",
           "refId": "B"
@@ -370,7 +370,7 @@
             "showPoints": "never",
             "fillOpacity": 100,
             "lineWidth": 0,
-            "barAlignment": -1,
+            "barAlignment": 1,
             "barWidthFactor": 0.8,
             "stacking": {
               "mode": "normal",
@@ -469,7 +469,8 @@
           "sort": "none"
         }
       },
-      "interval": "1h"
+      "interval": "5m",
+      "maxDataPoints": 168
     },
     {
       "id": 8,
@@ -491,7 +492,7 @@
             "type": "loki",
             "uid": "${datasource}"
           },
-          "expr": "quantile_over_time(0.5, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap titel_ms [$__interval]) by (app)",
+          "expr": "quantile_over_time(0.5, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap titel_ms [$__interval] offset -$__interval) by (app)",
           "legendFormat": "Median",
           "queryType": "range",
           "refId": "B"
@@ -501,7 +502,7 @@
             "type": "loki",
             "uid": "${datasource}"
           },
-          "expr": "quantile_over_time(0.95, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap titel_ms [$__interval]) by (app)",
+          "expr": "quantile_over_time(0.95, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap titel_ms [$__interval] offset -$__interval) by (app)",
           "legendFormat": "95 % sind schneller",
           "queryType": "range",
           "refId": "C"
@@ -568,7 +569,8 @@
           "sort": "none"
         }
       },
-      "interval": "3h"
+      "interval": "5m",
+      "maxDataPoints": 56
     },
     {
       "id": 9,
@@ -590,7 +592,7 @@
             "type": "loki",
             "uid": "${datasource}"
           },
-          "expr": "quantile_over_time(0.5, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap dauer_ms [$__interval]) by (app)",
+          "expr": "quantile_over_time(0.5, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap dauer_ms [$__interval] offset -$__interval) by (app)",
           "legendFormat": "Median",
           "queryType": "range",
           "refId": "B"
@@ -600,7 +602,7 @@
             "type": "loki",
             "uid": "${datasource}"
           },
-          "expr": "quantile_over_time(0.95, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap dauer_ms [$__interval]) by (app)",
+          "expr": "quantile_over_time(0.95, {app=\"mairchen\"} |= `\"msg\":\"story\"` | json | ergebnis=\"ok\" | unwrap dauer_ms [$__interval] offset -$__interval) by (app)",
           "legendFormat": "95 % sind schneller",
           "queryType": "range",
           "refId": "C"
@@ -667,7 +669,8 @@
           "sort": "none"
         }
       },
-      "interval": "3h"
+      "interval": "5m",
+      "maxDataPoints": 56
     },
     {
       "id": 10,
