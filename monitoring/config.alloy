@@ -1,0 +1,50 @@
+// Alloy für die Unraid-App "Alloy": nach /mnt/user/appdata/alloy/conf/ legen
+// und unten bei loki.write die IP des Unraid-Servers eintragen.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// Nur Container, deren Name "mairchen" enthält (Groß-/Kleinschreibung egal)
+discovery.relabel "mairchen" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "(?i)/.*mairchen.*"
+    action        = "keep"
+  }
+
+  rule {
+    target_label = "app"
+    replacement  = "mairchen"
+  }
+}
+
+loki.source.docker "mairchen" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.mairchen.output
+  forward_to = [loki.process.mairchen.receiver]
+}
+
+loki.process "mairchen" {
+  forward_to = [loki.write.default.receiver]
+
+  // Zugriffs-Logs von Nginx und Gin verwerfen: Sie enthalten IP-Adressen und
+  // bestehen vor allem aus Health-Checks.
+  stage.drop {
+    expression = "^(\\S+ - \\S+ \\[|\\[GIN\\] )"
+  }
+
+  // Auch das Fehler-Log von Nginx nennt die IP des Besuchers
+  stage.replace {
+    expression = "client: ([^, ]+)"
+    replace    = "entfernt"
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://UNRAID-IP:3100/loki/api/v1/push"
+  }
+}

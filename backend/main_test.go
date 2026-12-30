@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -994,6 +996,68 @@ func TestHandleGenerateStory_ClientDisconnectKeepsCostReservation(t *testing.T) 
 	rateLimitLock.Unlock()
 	if got != CostPerRequest {
 		t.Errorf("expected the reservation of %f to stay after a disconnect, got %f", CostPerRequest, got)
+	}
+}
+
+// The dashboard in monitoring/ relies on these fields, and nothing the client
+// typed may end up in the log.
+func TestHandleGenerateStory_LogsOneLinePerRequestWithoutUserInput(t *testing.T) {
+	good := fakeLLM(t, "TITEL: Titel\nEs war einmal eine Katze.\nENDE\n", 300)
+	broken := httptest.NewServer(http.NotFoundHandler())
+	defer broken.Close()
+
+	for _, tt := range []struct {
+		ergebnis, url string
+		canceled      bool
+		limited       bool
+		fields        []string
+	}{
+		{ergebnis: "ok", url: good.URL, fields: []string{"titel_ms", "dauer_ms", "tokens", "zeichen"}},
+		{ergebnis: "fehler", url: broken.URL, fields: []string{"dauer_ms", "grund"}},
+		{ergebnis: "abbruch", url: good.URL, canceled: true, fields: []string{"dauer_ms", "grund"}},
+		{ergebnis: "abgelehnt", url: good.URL, limited: true, fields: []string{"grund"}},
+	} {
+		t.Run(tt.ergebnis, func(t *testing.T) {
+			resetLimits(t)
+			var logged bytes.Buffer
+			origLog := storyLog
+			storyLog = slog.New(slog.NewJSONHandler(&logged, nil))
+			t.Cleanup(func() { storyLog = origLog })
+
+			if tt.limited {
+				RateLimitPerIP = 1
+				checkRateLimit("203.0.113.7")
+			}
+			appConfig = &config.Config{AIProvider: "ollama-local", DefaultModel: "test-model", OpenAIBaseURL: tt.url}
+			storyGenerator = story.NewGenerator(appConfig)
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.canceled {
+				cancel()
+			}
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/generate-story",
+				strings.NewReader(`{"thema":"GEHEIM","personen_tiere":"GEHEIM","ort":"GEHEIM","stimmung":"GEHEIM","stil":"GEHEIM","laenge":5,"klassenstufe":"GEHEIM"}`))
+			req.Header.Set("X-Real-IP", "203.0.113.7")
+			setupRouter().ServeHTTP(httptest.NewRecorder(), req)
+
+			if s := logged.String(); strings.Contains(s, "GEHEIM") || strings.Contains(s, "203.0.113.7") {
+				t.Errorf("user input or IP in the log: %s", s)
+			}
+			var line map[string]any
+			if err := json.Unmarshal(logged.Bytes(), &line); err != nil {
+				t.Fatalf("expected exactly one JSON line, got %q: %v", logged.String(), err)
+			}
+			if line["msg"] != "story" || line["ergebnis"] != tt.ergebnis || line["klassenstufe"] != "34" ||
+				line["laenge"] != float64(5) || line["modell"] != "test-model" {
+				t.Errorf("unexpected log line: %v", line)
+			}
+			for _, f := range tt.fields {
+				if _, ok := line[f]; !ok {
+					t.Errorf("field %q missing in %v", f, line)
+				}
+			}
+		})
 	}
 }
 

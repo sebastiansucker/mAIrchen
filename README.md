@@ -206,6 +206,7 @@ mAIrchen/
 │   └── manifest.webmanifest  # PWA-Manifest (Name, Icons, Theme-Farbe)
 ├── tools/
 │   └── model_comparison.go  # Benchmark-Tool für Model-Vergleiche
+├── monitoring/          # Log-Analyse mit Loki, Alloy und Grafana (Unraid)
 └── docker/
     ├── Dockerfile              # Multi-Stage Build (Go + Nginx)
     ├── nginx-combined.conf     # Nginx Konfiguration
@@ -311,6 +312,10 @@ Mit `AI_PROVIDER=openai` lässt sich jeder Anbieter mit OpenAI-kompatibler API e
 - `COST_PER_1K_TOKENS`: Geschätzte Kosten in Euro pro 1000 Tokens (Standard: 0.001, ollama-cloud 0.0005, ollama-local 0)
 
 **Wichtig**: Die `.env` Datei ist in `.gitignore` und wird nicht ins Repository committed!
+
+## 📈 Log-Analyse
+
+Fertige Konfigurationen für Loki, Alloy und ein Grafana-Dashboard samt Anleitung für Unraid liegen in [`monitoring/`](monitoring/README.md).
 
 ## 🌐 Netzwerk-Zugriff
 
