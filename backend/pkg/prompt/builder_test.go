@@ -187,3 +187,13 @@ func TestBuildPrompt_WordCountCalculation(t *testing.T) {
 		})
 	}
 }
+
+// Without this sentence gemma4 stays below the minimum length for grades 1/2.
+func TestBuildPrompt_DemandsMinimumLength(t *testing.T) {
+	for klassenstufe, minimum := range map[string]string{"12": "mindestens 500 Wörter", "34": "mindestens 800 Wörter"} {
+		_, userPrompt := BuildPrompt(StoryRequest{Laenge: 10, Klassenstufe: klassenstufe})
+		if !strings.Contains(userPrompt, minimum) {
+			t.Errorf("Klasse %s: expected prompt to contain %q", klassenstufe, minimum)
+		}
+	}
+}

@@ -45,6 +45,11 @@ test.describe('mAIrchen Story Generation', () => {
     const gwsInfo = await page.locator('#info-grundwortschatz').textContent();
     expect(gwsInfo.length).toBeGreaterThan(0);
 
+    // The closing line is centered, unlike the story text
+    const endeLine = page.locator('#story-content p').last();
+    await expect(endeLine).toHaveText('★ ENDE ★');
+    await expect(endeLine).toHaveCSS('text-align', 'center');
+
     // Story text should be left-aligned (not justified) and hyphenate/wrap
     // long German compound words instead of overflowing narrow columns
     const storyTextStyle = await page.locator('#story-content').evaluate((el) => {
