@@ -741,6 +741,10 @@ header h1 {
     margin-bottom: 20px;
 }
 
+.story-text .story-ende {
+    text-align: center;
+}
+
 /* Großer farbiger Initialbuchstabe zu Beginn der Geschichte */
 .story-initial {
     font-family: 'Quicksand', sans-serif;

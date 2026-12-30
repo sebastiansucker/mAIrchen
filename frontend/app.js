@@ -474,6 +474,11 @@ function tickReveal() {
     appendRevealedText(take);
 }
 
+// Die Schlusszeile "★ ENDE ★" (siehe endeFooter im Backend) wird zentriert
+function paragraphClass(text) {
+    return text.startsWith('★') ? 'story-ende' : '';
+}
+
 // Hängt ein paar Zeichen an den aktuellen Absatz an; \n schließt den
 // aktuellen Absatz und öffnet beim nächsten Zeichen einen neuen. Jedes
 // Zeichen bekommt einen eigenen <span> mit "Tinten-Tupfer"-Animation
@@ -490,6 +495,7 @@ function appendRevealedText(fragment) {
         }
         if (!currentParagraphEl) {
             currentParagraphEl = document.createElement('p');
+            currentParagraphEl.className = paragraphClass(ch);
             storyContent.appendChild(currentParagraphEl);
         }
         const isInitial = isFirstStoryChar && /\S/.test(ch);
@@ -535,7 +541,7 @@ function buildStoryContentHtml(text) {
             const rest = paragraph.slice(1);
             return `<p><span class="story-initial">${escapeHtml(firstChar)}</span>${escapeHtml(rest)}</p>`;
         }
-        return `<p>${escapeHtml(paragraph)}</p>`;
+        return `<p class="${paragraphClass(paragraph)}">${escapeHtml(paragraph)}</p>`;
     }).join('');
 }
 
@@ -610,7 +616,7 @@ function downloadStory() {
         .split('\n')
         .map(p => p.trim())
         .filter(Boolean)
-        .map(p => `<p>${escapeHtml(p)}</p>`)
+        .map(p => `<p class="${paragraphClass(p)}">${escapeHtml(p)}</p>`)
         .join('\n');
 
     const p = currentStory.parameters;
@@ -643,6 +649,7 @@ body{margin:0;background:oklch(0.97 0.012 68);color:oklch(0.26 0.02 50);font-fam
 h1{font-family:'Quicksand',sans-serif;font-weight:700;font-size:1.8rem;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid oklch(0.89 0.016 60);}
 .story-text{font-size:1.1rem;line-height:1.8;}
 .story-text p{margin:0 0 20px;}
+.story-text .story-ende{text-align:center;}
 .details{margin-top:32px;padding-top:16px;border-top:1px solid oklch(0.89 0.016 60);display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;}
 .story-details-item .label{font-family:'Quicksand',sans-serif;font-weight:600;font-size:0.72rem;color:oklch(0.62 0.02 50);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
 .story-details-item .value{font-size:0.9rem;}

@@ -345,7 +345,8 @@ func (p *streamParser) finish() {
 	}
 }
 
-var endeFooter = "\n\n" + strings.Repeat(" ", 25) + " ★ ENDE ★ " + strings.Repeat(" ", 25)
+// Centered by the frontend (.story-ende), which recognizes the leading star.
+const endeFooter = "\n\n★ ENDE ★"
 
 var endeLineRegexp = regexp.MustCompile(`(?i)^\s*ENDE\s*$`)
 

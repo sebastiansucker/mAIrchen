@@ -65,6 +65,8 @@ WICHTIG: Verwende beim Schreiben häufig Wörter aus dem angehängten Grundworts
 Hier ist der Grundwortschatz zur Orientierung:
 %s
 
+WICHTIG: Die Geschichte muss mindestens %d Wörter lang sein. Erzähle ausführlich, mit mehreren Szenen und Gesprächen.
+
 Format:
 Gib die Antwort im folgenden Format zurück:
 TITEL: [Ein kurzer, ansprechender Titel für die Geschichte]
@@ -74,7 +76,7 @@ ENDE
 		req.Laenge, minWords, maxWords,
 		req.Thema, req.PersonenTiere, req.Ort, req.Stimmung,
 		stilInstruction, schwierigkeit,
-		grundwortschatz)
+		grundwortschatz, minWords)
 	
 	return systemPrompt, userPrompt
 }
