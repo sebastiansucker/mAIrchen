@@ -157,6 +157,9 @@ async function getRandomSuggestions() {
     try {
         randomBtn.disabled = true;
         const response = await fetch(`${API_URL}/api/random`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
         const data = await response.json();
         
         themaInput.value = data.thema;
@@ -433,6 +436,8 @@ function onStoryDone(grundwortschatz, parameters) {
 
 function handleStreamError(message) {
     stopRevealLoop();
+    // Bereits empfangenen Text vollständig zeigen statt mitten im Wort abzubrechen
+    finalizeStoryContent();
     alert(message);
 }
 

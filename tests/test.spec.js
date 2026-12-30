@@ -1,4 +1,52 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+// The canned story from tests/fakellm/main.go
+const FAKE_TITLE = 'Der kleine Hase und der Fuchs';
+const FAKE_FIRST_SENTENCE = 'Es war einmal ein kleiner Hase.';
+const FAKE_LAST_SENTENCE = 'dann spielen sie noch heute.';
+
+async function fillForm(page) {
+  await page.fill('#thema', 'Freundschaft');
+  await page.fill('#personen', 'Ein kleiner Hase');
+  await page.fill('#ort', 'im Wald');
+  await page.fill('#stimmung', 'fröhlich');
+}
+
+// Answers story requests in the browser, for cases the fake LLM can't produce.
+// Returns the list of request bodies the page sent.
+async function mockStory(page, events) {
+  const requests = [];
+  await page.route('**/api/generate-story', async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: events.map((event) => JSON.stringify(event) + '\n').join(''),
+    });
+  });
+  return requests;
+}
+
+function doneEvent(parameters = {}) {
+  return {
+    type: 'done',
+    grundwortschatz: ['Hase', 'Wald'],
+    parameters: {
+      thema: 'Freundschaft', personen_tiere: 'Ein kleiner Hase', ort: 'im Wald',
+      stimmung: 'fröhlich', stil: '', laenge: 10, klassenstufe: '34', ...parameters,
+    },
+  };
+}
+
+// Dismisses alert()s and returns their texts
+function collectAlerts(page) {
+  const alerts = [];
+  page.on('dialog', async (dialog) => {
+    alerts.push(dialog.message());
+    await dialog.accept();
+  });
+  return alerts;
+}
 
 test.describe('mAIrchen Story Generation', () => {
   test('should generate a random story', async ({ page }) => {
@@ -11,12 +59,10 @@ test.describe('mAIrchen Story Generation', () => {
     // Click the random button to fill all fields
     await page.click('#random-btn');
     
-    // Wait a bit for random values to be filled
-    await page.waitForTimeout(500);
-    
     // Verify that fields are filled
-    const themaValue = await page.locator('#thema').inputValue();
-    expect(themaValue.length).toBeGreaterThan(0);
+    for (const id of ['#thema', '#personen', '#ort', '#stimmung', '#stil']) {
+      await expect(page.locator(id)).not.toHaveValue('');
+    }
     
     // Set story length to 5 minutes by clicking the 5 Min button
     await page.click('button.length-btn[data-length="5"]');
@@ -34,12 +80,14 @@ test.describe('mAIrchen Story Generation', () => {
 
     // Verify story title is present
     const storyTitle = await page.locator('#story-title').textContent();
-    expect(storyTitle.length).toBeGreaterThan(0);
-    expect(storyTitle).not.toBe('');
+    expect(storyTitle).toBe(FAKE_TITLE);
     
-    // Verify story content is present and long enough for 5 minutes
+    // Verify the whole story arrived, without the format markers
     const storyContent = await page.locator('#story-content').textContent();
-    expect(storyContent.length).toBeGreaterThan(300); // 5 minute story should have at least 300 characters
+    expect(storyContent.startsWith(FAKE_FIRST_SENTENCE)).toBe(true);
+    expect(storyContent).toContain(FAKE_LAST_SENTENCE);
+    expect(storyContent).toContain('★ ENDE ★');
+    expect(storyContent).not.toContain('TITEL:');
     
     // Verify Grundwortschatz words are displayed
     const gwsInfo = await page.locator('#info-grundwortschatz').textContent();
@@ -86,10 +134,7 @@ test.describe('mAIrchen Story Generation', () => {
 
     // Verify story was created
     const storyTitle = await page.locator('#story-title').textContent();
-    expect(storyTitle.length).toBeGreaterThan(0);
-    
-    const storyContent = await page.locator('#story-content').textContent();
-    expect(storyContent.length).toBeGreaterThan(200);
+    expect(storyTitle).toBe(FAKE_TITLE);
     
     // Verify info fields are populated correctly
     const infoThema = await page.locator('#info-thema').textContent();
@@ -401,5 +446,196 @@ test.describe('mAIrchen PWA', () => {
 
     await context.setOffline(false);
     await context.close();
+  });
+});
+
+test.describe('mAIrchen Error Handling', () => {
+  test('a rate-limited request shows the server message and keeps the form', async ({ page }) => {
+    const alerts = collectAlerts(page);
+    await page.route('**/api/generate-story', (route) => route.fulfill({
+      status: 429, json: { detail: 'Zu viele Anfragen. Bitte warte ~5 Minuten.' },
+    }));
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('#generate-btn');
+
+    await expect.poll(() => alerts).toEqual(['Zu viele Anfragen. Bitte warte ~5 Minuten.']);
+    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('#story-display')).toBeHidden();
+    await expect(page.locator('#thema')).toHaveValue('Freundschaft');
+    await expect(page.locator('#generate-btn')).toBeEnabled();
+  });
+
+  test('an error before the title keeps the form', async ({ page }) => {
+    const alerts = collectAlerts(page);
+    await mockStory(page, [{ type: 'error', detail: 'Kein Modell erreichbar.' }]);
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('#generate-btn');
+
+    await expect.poll(() => alerts).toEqual(['Kein Modell erreichbar.']);
+    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('#story-display')).toBeHidden();
+    await expect(page.locator('#generate-btn')).toBeEnabled();
+  });
+
+  const text = 'Der Hase lief über die Wiese und suchte seinen Freund.';
+  const start = [{ type: 'title', title: 'Halbe Geschichte' }, { type: 'chunk', text: `${text}\n` }];
+  for (const [name, events, message] of [
+    ['an error mid-story', [...start, { type: 'error', detail: 'Abgebrochen.' }], 'Abgebrochen.'],
+    ['a dropped connection', start, 'Verbindung wurde unterbrochen, bevor die Geschichte fertig war.'],
+  ]) {
+    test(`${name} is reported and keeps all text received so far`, async ({ page }) => {
+      const alerts = collectAlerts(page);
+      await mockStory(page, events);
+      await page.goto('http://localhost:80');
+      await fillForm(page);
+      await page.click('#generate-btn');
+
+      await expect.poll(() => alerts).toEqual([message]);
+      await expect(page.locator('#story-content')).toHaveText(text);
+      await expect(page.locator('#generate-btn')).toBeEnabled();
+    });
+  }
+
+  test('failing random suggestions are reported and leave the form alone', async ({ page }) => {
+    const alerts = collectAlerts(page);
+    await page.route('**/api/random', (route) => route.fulfill({ status: 500, json: { detail: 'kaputt' } }));
+    await page.goto('http://localhost:80');
+    await page.fill('#thema', 'Mut');
+    await page.click('#random-btn');
+
+    await expect.poll(() => alerts.length).toBe(1);
+    await expect(page.locator('#thema')).toHaveValue('Mut');
+  });
+});
+
+test.describe('mAIrchen Story Form and Download', () => {
+  test('mood chips fill the mood field and follow manual input', async ({ page }) => {
+    await page.goto('http://localhost:80');
+    const mood = page.locator('#stimmung');
+    const happy = page.locator('.mood-chip[data-mood="Fröhlich"]');
+    const exciting = page.locator('.mood-chip[data-mood="Spannend"]');
+
+    await happy.click();
+    await expect(mood).toHaveValue('Fröhlich');
+    await exciting.click();
+    await expect(mood).toHaveValue('Spannend');
+    await expect(happy).not.toHaveClass(/active/);
+    await exciting.click();
+    await expect(mood).toHaveValue('');
+
+    await mood.fill('Fröhlich');
+    await expect(happy).toHaveClass(/active/);
+    await mood.fill('Fröhlich und spannend');
+    await expect(happy).not.toHaveClass(/active/);
+  });
+
+  test('sends the selected grade and length and shows them on the story', async ({ page }) => {
+    const requests = await mockStory(page, [{ type: 'title', title: 'T' }, { type: 'chunk', text: 'Text.' }, doneEvent()]);
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('.grade-btn[data-grade="12"]');
+    await page.click('.length-btn[data-length="5"]');
+    await page.click('#generate-btn');
+
+    await expect(page.locator('#badge-grade')).toHaveText('1./2. Klasse');
+    await expect(page.locator('#badge-length')).toHaveText('5 Min');
+    expect(requests).toEqual([{
+      thema: 'Freundschaft', personen_tiere: 'Ein kleiner Hase', ort: 'im Wald',
+      stimmung: 'fröhlich', stil: '', laenge: 5, klassenstufe: '12',
+    }]);
+  });
+
+  test('going back mid-story cancels it and the next story starts clean', async ({ page }) => {
+    const alerts = collectAlerts(page);
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('#generate-btn');
+    await expect(page.locator('#story-title')).toHaveText(FAKE_TITLE);
+    await page.click('#back-btn');
+    await expect(page.locator('#story-display')).toBeHidden();
+    await expect(page.locator('#thema')).toHaveValue('Freundschaft');
+
+    await mockStory(page, [{ type: 'title', title: 'Zweite' }, { type: 'chunk', text: 'Neuer Text.' }, doneEvent()]);
+    await page.click('#generate-btn');
+    await page.waitForSelector('#story-display[data-stream-complete="true"]');
+    await expect(page.locator('#story-title')).toHaveText('Zweite');
+    await expect(page.locator('#story-content')).toHaveText('Neuer Text.');
+
+    await page.click('#new-story-btn');
+    await expect(page.locator('#input-form')).toBeVisible();
+    await expect(page.locator('#story-display')).toBeHidden();
+    expect(alerts).toEqual([]);
+  });
+
+  test('HTML from the model stays plain text on the page and in the download', async ({ page }) => {
+    const html = '<img src=x onerror="window.__injected=1">';
+    await mockStory(page, [
+      { type: 'title', title: `Titel ${html}` },
+      { type: 'chunk', text: `A ${html}\n` },
+      doneEvent({ thema: html, stil: html }),
+    ]);
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('#generate-btn');
+    await page.waitForSelector('#story-display[data-stream-complete="true"]');
+
+    await expect(page.locator('#story-title')).toHaveText(`Titel ${html}`);
+    await expect(page.locator('#story-content')).toHaveText(`A ${html}`);
+    await expect(page.locator('#story-display img')).toHaveCount(0);
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#share-btn')]);
+    expect(download.suggestedFilename()).toMatch(/^titel-[a-z0-9-]+\.html$/);
+    const file = await readFile(await download.path(), 'utf8');
+    expect(file).not.toContain('<img');
+    expect(file).toContain('A &lt;img src=x');
+    expect(file).toContain('Hase, Wald');
+    expect(file).toContain('<svg');
+  });
+});
+
+test.describe('mAIrchen Nginx Proxy', () => {
+  const story = {
+    thema: 'Mut', personen_tiere: 'Hase', ort: 'Wald', stimmung: 'froh', laenge: 5, klassenstufe: '12',
+  };
+  const postStory = (headers = {}) => fetch('http://localhost:80/api/generate-story', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(story),
+  });
+
+  test('streams the first paragraph while the story is still being generated', async () => {
+    const response = await postStory();
+    // Tells an outer Nginx (e.g. Nginx Proxy Manager) not to buffer either
+    expect(response.headers.get('x-accel-buffering')).toBe('no');
+
+    // The fake LLM pauses for 1s after the first paragraph; a buffered response would
+    // deliver everything at once.
+    let received = '';
+    let firstTextAt = 0;
+    const decoder = new TextDecoder();
+    for await (const bytes of response.body) {
+      received += decoder.decode(bytes, { stream: true });
+      if (!firstTextAt && received.includes('Es war einmal')) {
+        firstTextAt = Date.now();
+      }
+    }
+    expect(received).toContain('"type":"done"');
+    expect(Date.now() - firstTextAt).toBeGreaterThan(500);
+  });
+
+  test('a client cannot dodge the rate limit by faking its IP', async ({ request }) => {
+    const activeIPs = async () => (await (await request.get('http://localhost:80/api/stats')).json()).active_ips;
+    // As behind an outer proxy: it appends the real client address (last
+    // entry), everything before it comes from the client.
+    const client = `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
+
+    const before = await activeIPs();
+    await Promise.all([1, 2, 3].map(async (i) => {
+      const response = await postStory({ 'X-Forwarded-For': `203.0.113.${i}, ${client}`, 'X-Real-IP': `203.0.113.${i}` });
+      expect(await response.text()).toContain('"type":"done"');
+    }));
+    expect(await activeIPs()).toBe(before + 1);
   });
 });

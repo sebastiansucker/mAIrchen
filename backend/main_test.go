@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -960,6 +961,64 @@ func TestHandleGenerateStory_ReportsProviderFailureAsInBandErrorEvent(t *testing
 	rateLimitLock.Unlock()
 	if got != 0 {
 		t.Errorf("a failed generation must refund the reserved cost, got dailyCost.cost = %f", got)
+	}
+}
+
+// Tokens streamed before a client disconnects are billed by the provider, so
+// refunding the reservation would let clients bypass the daily budget.
+func TestHandleGenerateStory_ClientDisconnectKeepsCostReservation(t *testing.T) {
+	resetLimits(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"content":"TITEL: Mut\nEs war einmal"}}]}`+"\n\n")
+		w.(http.Flusher).Flush()
+		cancel() // the reader closes the page mid-story
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	rateLimitLock.Lock()
+	appConfig = &config.Config{AIProvider: "openai", DefaultModel: "test-model", OpenAIBaseURL: server.URL}
+	storyGenerator = story.NewGenerator(appConfig)
+	rateLimitLock.Unlock()
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/generate-story",
+		strings.NewReader(`{"thema":"Mut","personen_tiere":"Hase","ort":"Wald","stimmung":"froh","laenge":5,"klassenstufe":"12"}`))
+	setupRouter().ServeHTTP(httptest.NewRecorder(), req)
+
+	rateLimitLock.Lock()
+	got := dailyCost.cost
+	rateLimitLock.Unlock()
+	if got != CostPerRequest {
+		t.Errorf("expected the reservation of %f to stay after a disconnect, got %f", CostPerRequest, got)
+	}
+}
+
+func TestCORS_OnlyAllowsConfiguredOrigins(t *testing.T) {
+	origOrigins := AllowedOrigins
+	AllowedOrigins = []string{"https://maerchen.example"}
+	t.Cleanup(func() { AllowedOrigins = origOrigins })
+	router := setupRouter()
+
+	for origin, wantCode := range map[string]int{
+		"https://maerchen.example": http.StatusOK,
+		"https://evil.example":     http.StatusForbidden,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/random", nil)
+		req.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		wantHeader := ""
+		if wantCode == http.StatusOK {
+			wantHeader = origin
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); w.Code != wantCode || got != wantHeader {
+			t.Errorf("%s: expected %d with allowed origin %q, got %d with %q", origin, wantCode, wantHeader, w.Code, got)
+		}
 	}
 }
 
