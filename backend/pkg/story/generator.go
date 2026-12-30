@@ -70,7 +70,8 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 	startTime := time.Now()
 
 	fmt.Printf("\n=== Story Generation Start ===\n")
-	fmt.Printf("Thema: %s, Länge: %d min, Klassenstufe: %s\n", req.Thema, req.Laenge, req.Klassenstufe)
+	// No user input here: the log must not keep what children typed.
+	fmt.Printf("Länge: %d min\n", req.Laenge)
 
 	// Use configured model if not specified in request
 	model := req.Model

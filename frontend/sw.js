@@ -24,7 +24,10 @@ const APP_SHELL = [
     './manifest.webmanifest',
     './app_icon.png',
     './app_icon.svg',
-    './logo.png',
+    './fonts/quicksand-latin-wght-normal.woff2',
+    './fonts/quicksand-latin-ext-wght-normal.woff2',
+    './fonts/karla-latin-wght-normal.woff2',
+    './fonts/karla-latin-ext-wght-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {

@@ -43,22 +43,24 @@ OLLAMA_LOCAL_MODELS=gemma4:latest,llama3.2:3b
 ```
 
 Die Ergebnisse werden in `test_results/` gespeichert:
-- `full_results_TIMESTAMP.json` - Detaillierte JSON-Ergebnisse
-- `full_report_TIMESTAMP.md` - Markdown-Report
-- `latest_full_report.md` - Immer der neueste Report
+- `latest_results.json` - Detaillierte JSON-Ergebnisse
+- `latest_full_report.md` - Markdown-Report
+- `latest_prompts.md` - Verwendete Prompts
+
+Jeder Lauf überschreibt die vorherigen Dateien.
 
 ## Test-Cases
 
 Das Tool testet jedes Modell mit 5 verschiedenen Szenarien:
-- Klasse 1-2: Einfache Tiergeschichte (2 Minuten)
-- Klasse 1-2: Freundschaftsgeschichte (3 Minuten)
-- Klasse 3-4: Freundschaftsgeschichte (3 Minuten)
-- Klasse 3-4: Abenteuergeschichte (5 Minuten)
-- Klasse 3-4: Zaubergeschichte (3 Minuten)
+- Klasse 1-2: Einfache Tiergeschichte (5 Minuten)
+- Klasse 1-2: Freundschaftsgeschichte (10 Minuten)
+- Klasse 3-4: Freundschaftsgeschichte (5 Minuten)
+- Klasse 3-4: Abenteuergeschichte (10 Minuten)
+- Klasse 3-4: Zaubergeschichte (15 Minuten)
 
 ## Architektur
 
-Das Tool importiert die Pakete aus `backend-go/pkg/`:
+Das Tool importiert die Pakete aus `backend/pkg/`:
 - `config` - Provider-Konfiguration
 - `prompt` - Prompt-Generierung
 - `story` - Story-Generierung

@@ -54,6 +54,11 @@ jobs:
           go test ./... -v -race -coverprofile=coverage.out
           go tool cover -func=coverage.out
 
+      - name: Run tests on tools
+        run: |
+          cd tools
+          go test ./...
+
   e2e:
     name: e2e-tests
     runs-on: ubuntu-latest
@@ -86,6 +91,14 @@ jobs:
         run: |
           curl -f http://localhost/health
           curl -f http://localhost/api
+
+      - name: Verify the backend is only reachable through Nginx
+        run: |
+          docker compose exec -T fakellm wget -q -T 5 -O /dev/null http://app/health
+          if docker compose exec -T fakellm wget -q -T 5 -O /dev/null http://app:8000/health; then
+            echo "❌ Port 8000 answers from outside the container, bypassing Nginx"
+            exit 1
+          fi
 
       - name: Verify graceful shutdown and crash recovery
         run: |
@@ -162,6 +175,18 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the merge commit and its parents, for the CACHE_VERSION check
+
+      - name: Require a CACHE_VERSION bump when frontend files change
+        if: github.event_name == 'pull_request'
+        run: |
+          # HEAD is the PR's merge commit, HEAD^1 the target branch
+          if ! git diff --quiet HEAD^1 HEAD -- frontend ':!frontend/sw.js' &&
+             ! git diff HEAD^1 HEAD -- frontend/sw.js | grep -q '^+const CACHE_VERSION'; then
+            echo "❌ Frontend files changed: bump CACHE_VERSION in frontend/sw.js, otherwise installed clients keep the old version"
+            exit 1
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@v7

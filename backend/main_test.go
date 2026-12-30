@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -963,6 +964,64 @@ func TestHandleGenerateStory_ReportsProviderFailureAsInBandErrorEvent(t *testing
 	}
 }
 
+// Tokens streamed before a client disconnects are billed by the provider, so
+// refunding the reservation would let clients bypass the daily budget.
+func TestHandleGenerateStory_ClientDisconnectKeepsCostReservation(t *testing.T) {
+	resetLimits(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"content":"TITEL: Mut\nEs war einmal"}}]}`+"\n\n")
+		w.(http.Flusher).Flush()
+		cancel() // the reader closes the page mid-story
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	rateLimitLock.Lock()
+	appConfig = &config.Config{AIProvider: "openai", DefaultModel: "test-model", OpenAIBaseURL: server.URL}
+	storyGenerator = story.NewGenerator(appConfig)
+	rateLimitLock.Unlock()
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/generate-story",
+		strings.NewReader(`{"thema":"Mut","personen_tiere":"Hase","ort":"Wald","stimmung":"froh","laenge":5,"klassenstufe":"12"}`))
+	setupRouter().ServeHTTP(httptest.NewRecorder(), req)
+
+	rateLimitLock.Lock()
+	got := dailyCost.cost
+	rateLimitLock.Unlock()
+	if got != CostPerRequest {
+		t.Errorf("expected the reservation of %f to stay after a disconnect, got %f", CostPerRequest, got)
+	}
+}
+
+func TestCORS_OnlyAllowsConfiguredOrigins(t *testing.T) {
+	origOrigins := AllowedOrigins
+	AllowedOrigins = []string{"https://maerchen.example"}
+	t.Cleanup(func() { AllowedOrigins = origOrigins })
+	router := setupRouter()
+
+	for origin, wantCode := range map[string]int{
+		"https://maerchen.example": http.StatusOK,
+		"https://evil.example":     http.StatusForbidden,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/random", nil)
+		req.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		wantHeader := ""
+		if wantCode == http.StatusOK {
+			wantHeader = origin
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); w.Code != wantCode || got != wantHeader {
+			t.Errorf("%s: expected %d with allowed origin %q, got %d with %q", origin, wantCode, wantHeader, w.Code, got)
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Env helpers
 // ---------------------------------------------------------------------------
@@ -1009,4 +1068,49 @@ func TestGetEnvHelpers(t *testing.T) {
 			t.Errorf("expected the default 1.0 for an unparsable value, got %v", got)
 		}
 	})
+}
+
+// A silent model must not leave the connection idle: proxies would cut it.
+func TestHandleGenerateStory_SendsHeartbeatsWhileWaiting(t *testing.T) {
+	resetLimits(t)
+	origInterval := heartbeatInterval
+	heartbeatInterval = 5 * time.Millisecond
+	t.Cleanup(func() { heartbeatInterval = origInterval })
+
+	llm := fakeLLM(t, "TITEL: Titel\nEine Geschichte.\nENDE\n", 100)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		llm.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer slow.Close()
+
+	rateLimitLock.Lock()
+	appConfig = &config.Config{AIProvider: "openai", DefaultModel: "test-model", OpenAIBaseURL: slow.URL}
+	storyGenerator = story.NewGenerator(appConfig)
+	rateLimitLock.Unlock()
+
+	w := postStory(t, `{"thema":"Mut","personen_tiere":"Hase","ort":"Wald","stimmung":"froh","laenge":5,"klassenstufe":"12"}`)
+
+	if !strings.HasPrefix(w.Body.String(), "\n") {
+		t.Errorf("expected blank heartbeat lines before the title, got %q", w.Body.String())
+	}
+	events := readNDJSON(t, w.Body.String())
+	if len(events) == 0 || events[len(events)-1]["type"] != "done" {
+		t.Errorf("heartbeats must not disturb the event stream, got %v", events)
+	}
+}
+
+// The deployed Nginx keeps the port in Host, so the app also works on
+// e.g. -p 8080:80 without listing that origin.
+func TestCORS_AllowsSameOriginOnCustomPort(t *testing.T) {
+	for host, want := range map[string]int{"192.168.1.5:8080": http.StatusBadRequest, "other.example": http.StatusForbidden} {
+		req := httptest.NewRequest(http.MethodPost, "/api/generate-story", strings.NewReader("{}"))
+		req.Host = host
+		req.Header.Set("Origin", "http://192.168.1.5:8080")
+		w := httptest.NewRecorder()
+		setupRouter().ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("Host %s: expected %d, got %d", host, want, w.Code)
+		}
+	}
 }

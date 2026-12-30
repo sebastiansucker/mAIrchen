@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -29,15 +30,26 @@ var (
 	GlobalDailyLimit int
 	MaxStoryLength   int
 	MaxDailyCost     float64
-	CostPerRequest   = 0.0015
+	// CostPerRequest is reserved per admitted request until the real cost is known
+	CostPerRequest float64
 	// CostPer1KTokens overrides the per-provider EUR/1000-token estimate;
 	// negative means unset.
 	CostPer1KTokens = -1.0
 	AllowedOrigins  []string
 	MaxFieldLength  = 200
-	appConfig       *config.Config
-	storyGenerator  *story.Generator
+	// heartbeatInterval must stay below the 60s idle timeout proxies commonly use.
+	heartbeatInterval = 15 * time.Second
+	appConfig         *config.Config
+	storyGenerator    *story.Generator
 )
+
+// tokensPerRequest is what a long story costs (prompt included). Aborted
+// requests are charged this estimate, so it must not be too low.
+const tokensPerRequest = 8000.0
+
+// maxGenerationTime ends requests whose provider hangs: with heartbeats, the
+// Nginx idle timeout no longer does.
+const maxGenerationTime = 10 * time.Minute
 
 // Rate limiting storage
 var (
@@ -109,7 +121,7 @@ var suggestions = struct {
 	},
 	PersonenTiere: []string{
 		"Ein kleiner Hase namens Erwin, ein Hund namens Bruno", "Eine mutige Prinzessin namens Helena", "Ein frecher Fuchs namens Felix",
-		"Eine weise Eule", "Ein tapferere Ritterin names Hannelore", "Ein tapferer Ritter names Siegfried",
+		"Eine weise Eule", "Eine tapfere Ritterin namens Hannelore", "Ein tapferer Ritter namens Siegfried",
 		"Ein neugieriges Eichhörnchen", "Ein kleines Mädchen namens Juna", "Ein junger Drache",
 		"Eine störrische Fee", "Der fröhliche Bär Klaus", "Ein kluger Junge", "Eine singende Nachtigall",
 	},
@@ -139,6 +151,7 @@ func init() {
 	MaxStoryLength = getEnvInt("MAX_STORY_LENGTH", 15)
 	MaxDailyCost = getEnvFloat("MAX_DAILY_COST", 5.0)
 	CostPer1KTokens = getEnvFloat("COST_PER_1K_TOKENS", -1)
+	CostPerRequest = tokensPerRequest / 1000 * costPer1KTokens(appConfig.AIProvider)
 
 	originsStr := getEnv("ALLOWED_ORIGINS", "http://localhost,http://localhost:80,http://localhost:8080")
 	AllowedOrigins = make([]string, 0)
@@ -441,25 +454,48 @@ func handleGenerateStory(c *gin.Context) {
 	c.Writer.WriteHeader(http.StatusOK)
 	c.Writer.Flush()
 
+	var writeLock sync.Mutex
+	writeLine := func(b []byte) {
+		writeLock.Lock()
+		defer writeLock.Unlock()
+		if _, err := c.Writer.Write(append(b, '\n')); err != nil {
+			log.Printf("Fehler beim Schreiben des Stream-Events: %v", err)
+			return
+		}
+		c.Writer.Flush()
+	}
 	writeEvent := func(v interface{}) {
 		b, err := json.Marshal(v)
 		if err != nil {
 			log.Printf("Fehler beim Marshalling des Stream-Events: %v", err)
 			return
 		}
-		if _, err := c.Writer.Write(b); err != nil {
-			log.Printf("Fehler beim Schreiben des Stream-Events: %v", err)
-			return
-		}
-		if _, err := c.Writer.Write([]byte("\n")); err != nil {
-			log.Printf("Fehler beim Schreiben des Stream-Events: %v", err)
-			return
-		}
-		c.Writer.Flush()
+		writeLine(b)
 	}
 
+	// Blank lines keep proxies from cutting the idle connection while the
+	// request waits in the model's queue; the client skips them.
+	stopHeartbeat := make(chan struct{})
+	var heartbeat sync.WaitGroup
+	heartbeat.Go(func() {
+		ticker := time.NewTicker(heartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopHeartbeat:
+				return
+			case <-ticker.C:
+				writeLine(nil)
+			}
+		}
+	})
+	// The writer must not be used after the handler has returned.
+	defer heartbeat.Wait()
+	defer close(stopHeartbeat)
+
 	// Generate story using the story generator
-	ctx := c.Request.Context()
+	ctx, cancel := context.WithTimeout(c.Request.Context(), maxGenerationTime)
+	defer cancel()
 	generatedStory, err := storyGenerator.Generate(ctx, req, story.StreamCallbacks{
 		OnTitle: func(title string) {
 			writeEvent(streamTitleEvent{Type: "title", Title: title})
@@ -482,7 +518,7 @@ func handleGenerateStory(c *gin.Context) {
 		// provider or an upstream outage inflates dailyCost.cost on every
 		// failed attempt until the daily budget trips and pauses the service
 		// despite nothing having actually been spent.
-		// Not on client disconnect though: tokens streamed until then are
+		// Not on client disconnect or timeout though: tokens streamed until then are
 		// billed, and refunding would let clients bypass the budget.
 		if generatedStory == nil && ctx.Err() == nil {
 			rateLimitLock.Lock()

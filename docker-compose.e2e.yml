@@ -15,3 +15,5 @@ services:
       - AI_PROVIDER=ollama-local
       - OLLAMA_BASE_URL=http://fakellm:8080/v1
       - OLLAMA_MODEL=fakellm
+      # The whole suite comes from one IP; the default of 10 stories/hour is too few
+      - RATE_LIMIT_PER_IP=1000
