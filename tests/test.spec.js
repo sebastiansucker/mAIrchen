@@ -390,6 +390,16 @@ test.describe('mAIrchen PWA', () => {
     expect(appResponse.headers()['cache-control']).not.toContain('immutable');
   });
 
+  test('the default iOS icon paths serve the app icon', async ({ request }) => {
+    const icon = await (await request.get('http://localhost:80/app_icon.png')).body();
+    for (const path of ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'apple-touch-icon-120x120.png']) {
+      const response = await request.get(`http://localhost:80/${path}`);
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-type']).toBe('image/png');
+      expect((await response.body()).equals(icon)).toBe(true);
+    }
+  });
+
   test('HTML is revalidated and fonts come from the app itself', async ({ page, request }) => {
     const htmlResponse = await request.get('http://localhost:80/');
     expect(htmlResponse.headers()['cache-control']).toContain('no-cache');
