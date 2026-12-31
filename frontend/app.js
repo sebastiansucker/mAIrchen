@@ -471,8 +471,11 @@ function tickReveal() {
         return;
     }
 
-    const take = revealQueue.slice(0, revealCharsPerTick);
-    revealQueue = revealQueue.slice(revealCharsPerTick);
+    // Emojis bestehen aus zwei Code-Einheiten und dürfen nicht zerteilt werden
+    let count = revealCharsPerTick;
+    if (/[\uD800-\uDBFF]$/.test(revealQueue.slice(0, count))) count++;
+    const take = revealQueue.slice(0, count);
+    revealQueue = revealQueue.slice(count);
     appendRevealedText(take);
 }
 
@@ -539,8 +542,8 @@ function buildStoryContentHtml(text) {
     const paragraphs = text.split('\n').map(p => p.trim()).filter(Boolean);
     return paragraphs.map((paragraph, index) => {
         if (index === 0) {
-            const firstChar = paragraph.slice(0, 1);
-            const rest = paragraph.slice(1);
+            const firstChar = [...paragraph][0]; // ganzes Zeichen, auch bei Emojis
+            const rest = paragraph.slice(firstChar.length);
             return `<p><span class="story-initial">${escapeHtml(firstChar)}</span>${escapeHtml(rest)}</p>`;
         }
         return `<p class="${paragraphClass(paragraph)}">${escapeHtml(paragraph)}</p>`;

@@ -62,3 +62,9 @@ func TestLoadModelConfigs_LocalKeyStaysLocal(t *testing.T) {
 		t.Errorf("expected only the local server with its key, got %+v", configs)
 	}
 }
+
+func TestCountDialogues_GermanQuotes(t *testing.T) {
+	if got := countDialogues("„Hallo“, sagte er. \"Ja\", sagte sie. “Yes”"); got != 3 {
+		t.Errorf("expected 3 dialogues, got %d", got)
+	}
+}

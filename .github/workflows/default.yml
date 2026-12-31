@@ -145,7 +145,7 @@ jobs:
       - name: Install Playwright dependencies
         working-directory: tests
         run: |
-          npm install
+          npm ci
           npx playwright install --with-deps chromium
 
       - name: Run Playwright tests

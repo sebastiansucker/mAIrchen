@@ -65,12 +65,6 @@ const maxFallbackTitleLen = 80
 // error together with a Story that only carries TokensUsed, because those
 // tokens are billed anyway.
 func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb StreamCallbacks) (*Story, error) {
-	// Use configured model if not specified in request
-	model := req.Model
-	if model == "" {
-		model = g.config.DefaultModel
-	}
-
 	// Build prompts
 	systemPrompt, userPrompt := prompt.BuildPrompt(req)
 
@@ -89,7 +83,7 @@ func (g *Generator) Generate(ctx context.Context, req prompt.StoryRequest, cb St
 	}
 
 	stream, err := createChatCompletionStreamWithRetry(ctx, client, openai.ChatCompletionRequest{
-		Model: model,
+		Model: g.config.DefaultModel,
 		Messages: []openai.ChatCompletionMessage{
 			{Role: openai.ChatMessageRoleSystem, Content: systemPrompt},
 			{Role: openai.ChatMessageRoleUser, Content: userPrompt},
@@ -332,17 +326,19 @@ const endeFooter = "\n\n★ ENDE ★"
 
 var endeLineRegexp = regexp.MustCompile(`(?i)^\s*ENDE\s*$`)
 
+var titelRegexp = regexp.MustCompile(`(?i)TITEL:`)
+
 // findTitelMarker looks for a case-insensitive "TITEL:" marker followed by a
 // newline in s. It returns the trimmed title text and everything after the
 // title line, or found=false if no complete title line is present yet.
 func findTitelMarker(s string) (title string, rest string, found bool) {
-	upper := strings.ToUpper(s)
-	idx := strings.Index(upper, "TITEL:")
-	if idx < 0 {
+	loc := titelRegexp.FindStringIndex(s)
+	if loc == nil {
 		return "", "", false
 	}
 
-	afterMarker := s[idx+len("TITEL:"):]
+	// Some models put the title on the line after the marker.
+	afterMarker := strings.TrimLeft(strings.TrimLeft(s[loc[1]:], "*"), " \t\r\n")
 	newlineIdx := strings.Index(afterMarker, "\n")
 	if newlineIdx < 0 {
 		return "", "", false

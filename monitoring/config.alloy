@@ -30,7 +30,8 @@ loki.source.docker "mairchen" {
 loki.process "mairchen" {
   forward_to = [loki.write.default.receiver]
 
-  // Zugriffs-Logs von Nginx und Gin verwerfen: Sie enthalten IP-Adressen und
+  // Zugriffs-Logs von Nginx und Gin verwerfen (nur ältere Images schreiben sie
+  // noch): Sie enthalten IP-Adressen und
   // bestehen vor allem aus Health-Checks.
   stage.drop {
     expression = "^(\\S+ - \\S+ \\[|\\[GIN\\] )"

@@ -54,6 +54,7 @@ const maxGenerationTime = 10 * time.Minute
 // Rate limiting storage
 var (
 	requestHistory     = make(map[string][]time.Time)
+	storiesInProgress  = make(map[string]int)
 	globalRequestCount = struct {
 		count     int
 		resetTime time.Time
@@ -234,13 +235,13 @@ func checkRateLimit(ip string) (bool, string) {
 
 	// Check daily budget
 	if dailyCost.cost >= MaxDailyCost {
-		hoursUntilReset := int(time.Until(dailyCost.resetTime).Hours())
+		hoursUntilReset := int(math.Ceil(time.Until(dailyCost.resetTime).Hours()))
 		return false, fmt.Sprintf("Tägliches Budget erreicht. Service pausiert für ~%dh.", hoursUntilReset)
 	}
 
 	// Check global limit
 	if globalRequestCount.count >= GlobalDailyLimit {
-		hoursUntilReset := int(time.Until(globalRequestCount.resetTime).Hours())
+		hoursUntilReset := int(math.Ceil(time.Until(globalRequestCount.resetTime).Hours()))
 		return false, fmt.Sprintf("Tägliches Anfrage-Limit erreicht. Bitte in ~%dh erneut versuchen.", hoursUntilReset)
 	}
 
@@ -261,7 +262,7 @@ func checkRateLimit(ip string) (bool, string) {
 	// Check IP-specific limit
 	if len(requestHistory[ip]) >= RateLimitPerIP {
 		oldestExpires := requestHistory[ip][0].Add(RateLimitWindow)
-		minutesUntilExpires := int(time.Until(oldestExpires).Minutes())
+		minutesUntilExpires := int(math.Ceil(time.Until(oldestExpires).Minutes()))
 		return false, fmt.Sprintf("Zu viele Anfragen. Bitte warte ~%d Minuten.", minutesUntilExpires)
 	}
 
@@ -271,6 +272,32 @@ func checkRateLimit(ip string) (bool, string) {
 	dailyCost.cost += CostPerRequest
 
 	return true, ""
+}
+
+// maxStoriesAtOnce is how many stories one IP may have in the making. More than
+// one, because a family or a class shares an IP.
+const maxStoriesAtOnce = 3
+
+// acquireStorySlot keeps one visitor from occupying the model with a burst of
+// parallel requests. Every success needs a releaseStorySlot.
+func acquireStorySlot(ip string) (bool, string) {
+	rateLimitLock.Lock()
+	defer rateLimitLock.Unlock()
+
+	if storiesInProgress[ip] >= maxStoriesAtOnce {
+		return false, "Es werden schon mehrere Geschichten für dich geschrieben. Bitte warte, bis eine fertig ist."
+	}
+	storiesInProgress[ip]++
+	return true, ""
+}
+
+func releaseStorySlot(ip string) {
+	rateLimitLock.Lock()
+	defer rateLimitLock.Unlock()
+
+	if storiesInProgress[ip]--; storiesInProgress[ip] <= 0 {
+		delete(storiesInProgress, ip)
+	}
 }
 
 // cleanupStaleIPs removes IPs from requestHistory that have no requests left
@@ -320,7 +347,9 @@ func main() {
 // it so the tests exercise the same middleware and proxy settings as
 // production.
 func setupRouter() *gin.Engine {
-	r := gin.Default()
+	// No gin.Default(): its access log would only repeat the health checks.
+	r := gin.New()
+	r.Use(gin.Recovery())
 
 	// Gin trusts X-Forwarded-For from private-range peers by default, and
 	// nginx appends the client-supplied header to it. Trusting no proxies
@@ -448,10 +477,6 @@ func handleGenerateStory(c *gin.Context) {
 		return
 	}
 
-	// The model is server-chosen: a client-picked model would bypass the
-	// per-token cost estimate the daily budget relies on.
-	req.Model = ""
-
 	// Validate
 	if errMsg := validateStoryRequest(req); errMsg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"detail": errMsg})
@@ -459,7 +484,12 @@ func handleGenerateStory(c *gin.Context) {
 	}
 
 	// Rate limiting
-	allowed, errMsg := checkRateLimit(getClientIP(c))
+	ip := getClientIP(c)
+	allowed, errMsg := acquireStorySlot(ip)
+	if allowed {
+		defer releaseStorySlot(ip)
+		allowed, errMsg = checkRateLimit(ip)
+	}
 	if !allowed {
 		logStory(req, "abgelehnt", "grund", errMsg)
 		c.JSON(http.StatusTooManyRequests, gin.H{"detail": errMsg})
@@ -555,6 +585,14 @@ func handleGenerateStory(c *gin.Context) {
 		if generatedStory == nil && ctx.Err() == nil {
 			rateLimitLock.Lock()
 			dailyCost.cost -= CostPerRequest
+			// Nor is it the reader's fault: give the attempt back, or a short
+			// model outage locks them out for an hour.
+			if globalRequestCount.count > 0 {
+				globalRequestCount.count--
+			}
+			if history := requestHistory[ip]; len(history) > 0 {
+				requestHistory[ip] = history[:len(history)-1]
+			}
 			rateLimitLock.Unlock()
 		}
 
