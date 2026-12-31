@@ -42,6 +42,8 @@ OLLAMA_MODEL=gemma4:latest
 
 Unter Linux muss Ollama dafür auch aus dem Container erreichbar sein (`OLLAMA_HOST=0.0.0.0`).
 
+**Kontextgröße:** Auf dem Ollama-Server (nicht in der `.env` der App) `OLLAMA_CONTEXT_LENGTH=16384` setzen und Ollama neu starten. Der Prompt für Klasse 3/4 braucht allein rund 4400 Tokens, dazu kommt die Geschichte. Ollamas Standard sind je nach Grafikspeicher nur 4096.
+
 **Empfohlene Ollama-Modelle für Kindergeschichten:**
 - `gemma4:latest` - 🏆 Standard
 - `gemma3:latest` - Schnell (7.5s), sehr gute Qualität
@@ -310,6 +312,8 @@ Mit `AI_PROVIDER=openai` lässt sich jeder Anbieter mit OpenAI-kompatibler API e
 - `MAX_STORY_LENGTH`: Max Story-Länge in Minuten (Standard: 15)
 - `MAX_DAILY_COST`: Max Kosten pro Tag in Euro (Standard: 5.0)
 - `COST_PER_1K_TOKENS`: Geschätzte Kosten in Euro pro 1000 Tokens (Standard: 0.001, ollama-cloud 0.0005, ollama-local 0)
+
+Dezimalzahlen mit Punkt schreiben (`2.50`). Ungültige Zahlen brechen den Start ab.
 
 **Wichtig**: Die `.env` Datei ist in `.gitignore` und wird nicht ins Repository committed!
 

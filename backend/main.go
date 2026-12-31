@@ -172,22 +172,30 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
+// Invalid numbers abort startup: falling back silently would replace a budget
+// written as "2,50" with the higher default.
 func getEnvInt(key string, defaultValue int) int {
-	if value := os.Getenv(key); value != "" {
-		if intVal, err := strconv.Atoi(value); err == nil {
-			return intVal
-		}
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
 	}
-	return defaultValue
+	intVal, err := strconv.Atoi(value)
+	if err != nil {
+		panic(fmt.Sprintf("invalid %s %q, use a whole number like 10", key, value))
+	}
+	return intVal
 }
 
 func getEnvFloat(key string, defaultValue float64) float64 {
-	if value := os.Getenv(key); value != "" {
-		if floatVal, err := strconv.ParseFloat(value, 64); err == nil {
-			return floatVal
-		}
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
 	}
-	return defaultValue
+	floatVal, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		panic(fmt.Sprintf("invalid %s %q, use a number with a decimal point like 2.50", key, value))
+	}
+	return floatVal
 }
 
 func getClientIP(c *gin.Context) string {
@@ -288,12 +296,7 @@ func cleanupStaleIPs() {
 }
 
 func main() {
-	logLevel := getEnv("LOG_LEVEL", "INFO")
-	if logLevel == "DEBUG" {
-		gin.SetMode(gin.DebugMode)
-	} else {
-		gin.SetMode(gin.ReleaseMode)
-	}
+	gin.SetMode(gin.ReleaseMode)
 
 	r := setupRouter()
 
@@ -358,11 +361,11 @@ func setupRouter() *gin.Engine {
 
 func handleRandomSuggestions(c *gin.Context) {
 	c.JSON(http.StatusOK, RandomSuggestionsResponse{
-		Thema:         suggestions.Themen[randomInt(len(suggestions.Themen))],
-		PersonenTiere: suggestions.PersonenTiere[randomInt(len(suggestions.PersonenTiere))],
-		Ort:           suggestions.Orte[randomInt(len(suggestions.Orte))],
-		Stimmung:      suggestions.Stimmungen[randomInt(len(suggestions.Stimmungen))],
-		Stil:          suggestions.Stile[randomInt(len(suggestions.Stile))],
+		Thema:         suggestions.Themen[rand.Intn(len(suggestions.Themen))],
+		PersonenTiere: suggestions.PersonenTiere[rand.Intn(len(suggestions.PersonenTiere))],
+		Ort:           suggestions.Orte[rand.Intn(len(suggestions.Orte))],
+		Stimmung:      suggestions.Stimmungen[rand.Intn(len(suggestions.Stimmungen))],
+		Stil:          suggestions.Stile[rand.Intn(len(suggestions.Stile))],
 	})
 }
 
@@ -612,10 +615,6 @@ func costPer1KTokens(provider string) float64 {
 	default:
 		return 0.001
 	}
-}
-
-func randomInt(max int) int {
-	return rand.Intn(max)
 }
 
 // roundFloat rounds val to the given number of decimal places, half away from

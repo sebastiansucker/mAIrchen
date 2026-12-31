@@ -32,21 +32,6 @@ func TestGrundwortschatzContent_ContainsExpectedSections(t *testing.T) {
 	}
 }
 
-func TestGrundwortschatzContent_ContainsSampleWords(t *testing.T) {
-	// Assert - check for some common German words that should be in GWS
-	// These are typical words found in German elementary vocabulary
-	commonWords := []string{
-		"der", "die", "das",
-		"und", "oder",
-	}
-
-	for _, word := range commonWords {
-		if !strings.Contains(strings.ToLower(GrundwortschatzContent), word) {
-			t.Logf("Warning: Common word '%s' not found in GrundwortschatzContent", word)
-		}
-	}
-}
-
 func TestGrundwortschatzContent_IsValidMarkdown(t *testing.T) {
 	// Basic markdown structure checks
 	if !strings.Contains(GrundwortschatzContent, "#") {

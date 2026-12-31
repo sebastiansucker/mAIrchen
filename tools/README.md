@@ -25,9 +25,11 @@ Erstelle eine `.env` Datei im `tools/` Ordner:
 # Ollama Local
 OLLAMA_BASE_URL=http://localhost:11434/v1
 OLLAMA_LOCAL_MODELS=gemma4:latest,llama3.2:3b
+# Nur hinter einer Authentifizierung, z.B. Open WebUI:
+# OLLAMA_API_KEY=your_api_key
 
 # Ollama Cloud (optional)
-# OLLAMA_API_KEY=your_api_key
+# OLLAMA_CLOUD_API_KEY=your_api_key
 # OLLAMA_MODELS=gpt-oss:120b
 
 # Andere OpenAI-kompatible API (optional)

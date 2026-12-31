@@ -1117,13 +1117,6 @@ func TestGetEnvHelpers(t *testing.T) {
 		}
 	})
 
-	t.Run("getEnvInt falls back on garbage", func(t *testing.T) {
-		t.Setenv("MAIRCHEN_TEST_INT", "not-a-number")
-		if got := getEnvInt("MAIRCHEN_TEST_INT", 7); got != 7 {
-			t.Errorf("expected the default 7 for an unparsable value, got %d", got)
-		}
-	})
-
 	t.Run("getEnvFloat parses the value", func(t *testing.T) {
 		t.Setenv("MAIRCHEN_TEST_FLOAT", "2.5")
 		if got := getEnvFloat("MAIRCHEN_TEST_FLOAT", 1.0); got != 2.5 {
@@ -1131,10 +1124,20 @@ func TestGetEnvHelpers(t *testing.T) {
 		}
 	})
 
-	t.Run("getEnvFloat falls back on garbage", func(t *testing.T) {
-		t.Setenv("MAIRCHEN_TEST_FLOAT", "not-a-float")
-		if got := getEnvFloat("MAIRCHEN_TEST_FLOAT", 1.0); got != 1.0 {
-			t.Errorf("expected the default 1.0 for an unparsable value, got %v", got)
+	t.Run("invalid numbers abort instead of falling back", func(t *testing.T) {
+		t.Setenv("MAIRCHEN_TEST_NUM", "2,50")
+		for name, read := range map[string]func(){
+			"getEnvInt":   func() { getEnvInt("MAIRCHEN_TEST_NUM", 7) },
+			"getEnvFloat": func() { getEnvFloat("MAIRCHEN_TEST_NUM", 5.0) },
+		} {
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Errorf("%s: expected a panic for \"2,50\"", name)
+					}
+				}()
+				read()
+			}()
 		}
 	})
 }

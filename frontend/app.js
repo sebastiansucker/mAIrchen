@@ -227,7 +227,7 @@ async function generateStory() {
         return;
     }
 
-    lastRequestParams = { thema, personen_tiere: personen, ort, stimmung };
+    lastRequestParams = { thema, personen_tiere: personen, ort, stimmung, stil, laenge, klassenstufe: selectedGrade };
     currentAbortController = new AbortController();
 
     try {
@@ -242,15 +242,7 @@ async function generateStory() {
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                thema: thema,
-                personen_tiere: personen,
-                ort: ort,
-                stimmung: stimmung,
-                stil: stil,
-                laenge: laenge,
-                klassenstufe: selectedGrade
-            }),
+            body: JSON.stringify(lastRequestParams),
             signal: currentAbortController.signal
         });
 
@@ -267,7 +259,12 @@ async function generateStory() {
             return;
         }
         console.error('Fehler:', error);
-        handleStreamError(error.message || 'Fehler beim Erstellen der Geschichte. Bitte versuche es erneut.');
+        // Verbindungsabbrüche melden Browser auf Englisch: TypeError von fetch,
+        // SyntaxError bei einer mitten im Event abgeschnittenen Zeile
+        const connectionLost = error instanceof TypeError || error instanceof SyntaxError;
+        handleStreamError(connectionLost
+            ? 'Keine Verbindung zum Server. Bitte prüfe das Internet und versuche es noch einmal.'
+            : error.message);
     } finally {
         generateBtn.disabled = false;
         loading.style.display = 'none';
@@ -326,7 +323,7 @@ function dispatchStreamEvent(event) {
             onStoryChunk(event.text);
             return false;
         case 'done':
-            onStoryDone(event.grundwortschatz, event.parameters);
+            onStoryDone(event.grundwortschatz);
             return true;
         case 'error':
             throw new Error(event.detail || 'Fehler beim Erstellen der Geschichte.');
@@ -365,7 +362,8 @@ function onStoryTitle(title) {
     const storyTitle = document.getElementById('story-title');
     storyTitle.textContent = title || 'Eine Geschichte';
 
-    currentStory = { title: title || 'Eine Geschichte', text: '', parameters: null, grundwortschatz: [] };
+    currentStory = { title: title || 'Eine Geschichte', text: '', parameters: lastRequestParams, grundwortschatz: null };
+    showStoryDetails();
     currentStory.coverSvg = renderStoryCover(currentStory.title);
 
     storyContent.innerHTML = '';
@@ -402,33 +400,37 @@ function onStoryChunk(text) {
     }
 }
 
-// Stream fertig: Info-Panel befüllen, Reveal-Loop läuft weiter bis die
-// Warteschlange leer ist
-function onStoryDone(grundwortschatz, parameters) {
-    if (currentStory) {
-        currentStory.parameters = parameters;
-        currentStory.grundwortschatz = grundwortschatz || [];
-    }
+// null: Geschichte (noch) nicht fertig, die Wörter kommen erst am Ende
+function grundwortschatzText(words) {
+    if (!words) return '–';
+    return words.length > 0 ? words.join(', ') : 'Keine gefunden';
+}
 
+// Info-Panel aus den eigenen Eingaben befüllen
+function showStoryDetails() {
+    const { parameters, grundwortschatz } = currentStory;
     infoThema.textContent = parameters.thema;
     infoPersonen.textContent = parameters.personen_tiere;
     infoOrt.textContent = parameters.ort;
     infoStimmung.textContent = parameters.stimmung;
 
     // Stil/Genre: nur anzeigen, wenn vorhanden
-    if (parameters.stil && parameters.stil.trim() !== '') {
+    if (parameters.stil) {
         infoStil.textContent = parameters.stil;
         stilRow.style.display = '';
     } else {
         stilRow.style.display = 'none';
     }
 
-    // Zeige Grundwortschatz-Wörter an
-    const infoGrundwortschatz = document.getElementById('info-grundwortschatz');
-    if (grundwortschatz && grundwortschatz.length > 0) {
-        infoGrundwortschatz.textContent = grundwortschatz.join(', ');
-    } else {
-        infoGrundwortschatz.textContent = 'Keine gefunden';
+    document.getElementById('info-grundwortschatz').textContent = grundwortschatzText(grundwortschatz);
+}
+
+// Stream fertig: Wörter anzeigen, Reveal-Loop läuft weiter bis die
+// Warteschlange leer ist
+function onStoryDone(grundwortschatz) {
+    if (currentStory) {
+        currentStory.grundwortschatz = grundwortschatz || [];
+        showStoryDetails();
     }
 
     // Einmalig festlegen: aus dem schrumpfenden Rest neu berechnet, würde das
@@ -564,7 +566,7 @@ let copyFeedbackTimeout = null;
 // Kopiert Titel und Text der Geschichte als Plain Text in die
 // Zwischenablage, mit Fallback für unsichere Kontexte ohne Clipboard-API
 async function copyStoryText() {
-    if (!currentStory || !currentStory.parameters) {
+    if (!currentStory) {
         return;
     }
     const text = `${currentStory.title}\n\n${currentStory.text.trim()}`;
@@ -608,7 +610,7 @@ function showCopyFeedback() {
 // mAIrchen-Design und lädt sie herunter - kein Backend-Endpoint und keine
 // öffentlichen Links nötig, die App bleibt intern.
 function downloadStory() {
-    if (!currentStory || !currentStory.parameters) {
+    if (!currentStory) {
         return;
     }
 
@@ -621,12 +623,10 @@ function downloadStory() {
 
     const p = currentStory.parameters;
     const gradeLabel = p.klassenstufe === '12' ? '1./2. Klasse' : '3./4. Klasse';
-    const stilRowHtml = p.stil && p.stil.trim() !== ''
+    const stilRowHtml = p.stil
         ? `<div class="story-details-item"><div class="label">Stil/Genre</div><div class="value">${escapeHtml(p.stil)}</div></div>`
         : '';
-    const gwsText = currentStory.grundwortschatz.length > 0
-        ? currentStory.grundwortschatz.join(', ')
-        : 'Keine gefunden';
+    const gwsText = grundwortschatzText(currentStory.grundwortschatz);
 
     // Cover-SVG ist selbst erzeugtes Markup (keine Nutzereingaben), kann
     // also direkt eingebettet werden
