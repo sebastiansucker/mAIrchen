@@ -45,4 +45,4 @@ Das Backend schreibt pro Anfrage für eine Geschichte eine JSON-Zeile:
 
 Start, Verbindungsprobleme zum Modell und andere Backend-Meldungen sind ebenfalls JSON-Zeilen mit `level`.
 
-Eingaben, Geschichten und IP-Adressen stehen nicht darin. Die Zugriffs-Logs von Nginx enthalten IP-Adressen, deshalb verwirft Alloy sie; im Fehler-Log von Nginx ersetzt Alloy die IP.
+Eingaben, Geschichten und IP-Adressen stehen nicht darin. Zugriffs-Logs schreibt mAIrchen nicht mehr; Alloy verwirft sie trotzdem, falls ein älteres Image läuft; im Fehler-Log von Nginx ersetzt Alloy die IP.

@@ -124,7 +124,7 @@ curl http://localhost/api/random
 Die API ist über Port 80 erreichbar, aber durch mehrere Schutzebenen gesichert:
 
 ### Aktive Schutzmaßnahmen:
-- **Rate Limiting**: 10 Anfragen/h pro IP, 1000/Tag global (IP-basiert)
+- **Rate Limiting**: 10 Anfragen/h pro IP und höchstens 3 Geschichten gleichzeitig, 1000/Tag global (IP-basiert)
 - **Request-Validierung**: Max 15 Min Story-Länge, 200 Zeichen pro Feld
 - **Cost Control**: Max 5€/Tag Budget mit automatischem Stop
 - **CORS-Schutz**: Nur erlaubte Origins (konfigurierbar)

@@ -18,7 +18,8 @@ import (
 )
 
 func TestFindTitelMarker_StripsMarkdownFromTitle(t *testing.T) {
-	for _, in := range []string{"**TITEL:** Der Hase\n", "TITEL: **Der Hase**\n", "TITEL:  Der Hase \r\n"} {
+	// "ɐ" grows when upper-cased, which once shifted the marker's position
+	for _, in := range []string{"**TITEL:** Der Hase\n", "TITEL: **Der Hase**\n", "TITEL:  Der Hase \r\n", "TITEL:\nDer Hase\n", "ɐɐɐɐɐɐɐ Titel: Der Hase\n"} {
 		title, _, found := findTitelMarker(in)
 		if !found || title != "Der Hase" {
 			t.Errorf("findTitelMarker(%q) = %q, %v; want \"Der Hase\", true", in, title, found)
@@ -483,35 +484,20 @@ func TestGenerate_GrundwortschatzMatchesGradeAndSkipsFooter(t *testing.T) {
 	}
 }
 
-func TestGenerate_ModelSelection(t *testing.T) {
-	tests := []struct {
-		name        string
-		requested   string
-		expectModel string
-	}{
-		{name: "falls back to the configured model", requested: "", expectModel: "default-model"},
-		{name: "request overrides the configured model", requested: "custom-model", expectModel: "custom-model"},
+func TestGenerate_UsesConfiguredModel(t *testing.T) {
+	var sent openai.ChatCompletionRequest
+	server := sseServer(t, append(contentFrames("TITEL: T\nText.\n"), usageFrame(10), "[DONE]"), &sent)
+
+	_, err := NewGenerator(testConfig(server.URL)).Generate(
+		context.Background(),
+		prompt.StoryRequest{Thema: "Mut", Laenge: 5, Klassenstufe: "12"},
+		StreamCallbacks{OnTitle: func(string) {}, OnChunk: func(string) {}},
+	)
+	if err != nil {
+		t.Fatalf("expected the generation to succeed, got %v", err)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var sent openai.ChatCompletionRequest
-			frames := append(contentFrames("TITEL: T\nText.\n"), usageFrame(10), "[DONE]")
-			server := sseServer(t, frames, &sent)
-
-			_, err := NewGenerator(testConfig(server.URL)).Generate(
-				context.Background(),
-				prompt.StoryRequest{Thema: "Mut", Laenge: 5, Klassenstufe: "12", Model: tt.requested},
-				StreamCallbacks{OnTitle: func(string) {}, OnChunk: func(string) {}},
-			)
-			if err != nil {
-				t.Fatalf("expected the generation to succeed, got %v", err)
-			}
-
-			if sent.Model != tt.expectModel {
-				t.Errorf("expected model %q to be requested, got %q", tt.expectModel, sent.Model)
-			}
-		})
+	if sent.Model != "default-model" {
+		t.Errorf("expected the configured model to be requested, got %q", sent.Model)
 	}
 }
 

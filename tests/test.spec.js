@@ -657,6 +657,19 @@ test.describe('mAIrchen Story Form and Download', () => {
     expect(alerts).toEqual([]);
   });
 
+  test('an emoji as the first character stays whole', async ({ page }) => {
+    await mockStory(page, [{ type: 'title', title: 'Stern' }, { type: 'chunk', text: '🌟 Es war einmal.' }, DONE_EVENT]);
+    await page.goto('http://localhost:80');
+    await fillForm(page);
+    await page.click('#generate-btn');
+
+    // While the text is still being revealed, and in the final markup
+    await expect(page.locator('#story-content .story-initial')).toHaveText('🌟');
+    await page.waitForSelector('#story-display[data-stream-complete="true"]');
+    await expect(page.locator('#story-content .story-initial')).toHaveText('🌟');
+    await expect(page.locator('#story-content')).toHaveText('🌟 Es war einmal.');
+  });
+
   test('HTML from the model stays plain text on the page and in the download', async ({ page }) => {
     const html = '<img src=x onerror="window.__injected=1">';
     await mockStory(page, [

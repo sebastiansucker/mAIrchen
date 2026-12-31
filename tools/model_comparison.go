@@ -62,7 +62,6 @@ type TestResult struct {
 // GrundwortschatzAnalysis holds GWS analysis results
 type GrundwortschatzAnalysis struct {
 	UniqueWords      int      `json:"unique_words"`
-	TotalOccurrences int      `json:"total_occurrences"`
 	Percentage       float64  `json:"percentage"`
 	TopWords         []string `json:"top_words"`
 }
@@ -296,7 +295,6 @@ func runTest(gen *story.Generator, testCase TestCase, modelConfig ModelConfig, g
 		Laenge:        testCase.Laenge,
 		Klassenstufe:  testCase.Klassenstufe,
 		Stil:          testCase.Stil,
-		Model:         modelConfig.Model,
 	}
 
 	// Build prompts for logging
@@ -329,12 +327,12 @@ func runTest(gen *story.Generator, testCase TestCase, modelConfig ModelConfig, g
 	paragraphCount := countParagraphs(content)
 	dialogueCount := countDialogues(content)
 
-	gwsAnalysis := analyzeGrundwortschatz(content, generatedStory.Grundwortschatz, gwsDict)
+	gwsAnalysis := analyzeGrundwortschatz(generatedStory.Grundwortschatz, gwsDict)
 	qualityAssessment := assessQuality(content, generatedStory.Title, paragraphCount, hasEndeMarker)
 
 	preview := content
-	if len(preview) > 200 {
-		preview = preview[:200] + "..."
+	if runes := []rune(preview); len(runes) > 200 {
+		preview = string(runes[:200]) + "..."
 	}
 
 	return TestResult{
@@ -373,28 +371,21 @@ func countParagraphs(text string) int {
 }
 
 func countDialogues(text string) int {
-	re := regexp.MustCompile(`[„"].*?["""]`)
-	matches := re.FindAllString(text, -1)
-	return len(matches)
+	// German „…“, English “…” and plain "…"
+	re := regexp.MustCompile(`[„“"][^„“”"]*[“”"]`)
+	return len(re.FindAllString(text, -1))
 }
 
-func analyzeGrundwortschatz(text string, foundWords []string, gwsDict map[string]string) GrundwortschatzAnalysis {
-	totalGWSWords := len(gwsDict)
-	uniqueWords := len(foundWords)
-
-	// Count occurrences
-	textLower := strings.ToLower(text)
-	totalOccurrences := 0
-	for _, word := range foundWords {
-		wordLower := strings.ToLower(word)
-		pattern := regexp.MustCompile(`\b` + regexp.QuoteMeta(wordLower) + `\w*\b`)
-		matches := pattern.FindAllString(textLower, -1)
-		totalOccurrences += len(matches)
+func analyzeGrundwortschatz(foundWords []string, gwsDict map[string]string) GrundwortschatzAnalysis {
+	// gwsDict also holds inflected forms; only head words count
+	headWords := make(map[string]bool)
+	for _, word := range gwsDict {
+		headWords[word] = true
 	}
 
 	percentage := 0.0
-	if totalGWSWords > 0 {
-		percentage = float64(uniqueWords) / float64(totalGWSWords) * 100
+	if len(headWords) > 0 {
+		percentage = float64(len(foundWords)) / float64(len(headWords)) * 100
 	}
 
 	// Top 5 words
@@ -404,10 +395,9 @@ func analyzeGrundwortschatz(text string, foundWords []string, gwsDict map[string
 	}
 
 	return GrundwortschatzAnalysis{
-		UniqueWords:      uniqueWords,
-		TotalOccurrences: totalOccurrences,
-		Percentage:       percentage,
-		TopWords:         topWords,
+		UniqueWords: len(foundWords),
+		Percentage:  percentage,
+		TopWords:    topWords,
 	}
 }
 

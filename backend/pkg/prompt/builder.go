@@ -17,7 +17,6 @@ type StoryRequest struct {
 	Laenge         int    `json:"laenge"`
 	Klassenstufe   string `json:"klassenstufe"`
 	Stil           string `json:"stil,omitempty"`
-	Model          string `json:"model,omitempty"`
 }
 
 // BuildPrompt creates the system and user prompts for story generation

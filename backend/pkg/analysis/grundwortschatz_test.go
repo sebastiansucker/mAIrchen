@@ -24,10 +24,10 @@ func TestExtractGrundwortschatzWords(t *testing.T) {
 	}
 
 	// Nouns with an article prefix must resolve to the noun, not the article.
-	nounCases := map[string]string{
-		"hund":  "Hund",
-		"katze": "Katze",
-		"auto":  "Auto",
+	nounCases := map[string]string{ // keys keep their case
+		"Hund":  "Hund",
+		"Katze": "Katze",
+		"Auto":  "Auto",
 	}
 	for lower, expected := range nounCases {
 		word, exists := words[lower]
@@ -55,9 +55,10 @@ func TestExtractGrundwortschatzWords_FormsInParentheses(t *testing.T) {
 	for form, head := range map[string]string{
 		"sieht":  "sehen",     // sehen (sieht, sah)
 		"wacht":  "aufwachen", // aufwachen (wacht auf, ...)
-		"äpfel":  "Apfel",     // der Apfel (Äpfel)
-		"freude": "freuen",    // freuen (die Freude)
-		"hund":   "Hund",      // head words still map to themselves
+		"Äpfel":  "Apfel",     // der Apfel (Äpfel)
+		"Freude": "freuen",    // freuen (die Freude)
+		"Hund":   "Hund",      // head words still map to themselves
+		"spielt": "spielen",   // generated verb form
 	} {
 		if got := words[form]; got != head {
 			t.Errorf("expected %q -> %q, got %q", form, head, got)
@@ -74,15 +75,15 @@ func TestExtractGrundwortschatzWords_FormsInParentheses(t *testing.T) {
 func TestFindGrundwortschatzInText(t *testing.T) {
 	// Setup - create a simple test dictionary
 	gwsDict := map[string]string{
-		"hund":   "Hund",
-		"katze":  "Katze",
-		"haus":   "Haus",
-		"baum":   "Baum",
-		"sonne":  "Sonne",
-		"ei":     "Ei",
+		"Hund":   "Hund",
+		"Katze":  "Katze",
+		"Haus":   "Haus",
+		"Baum":   "Baum",
+		"Sonne":  "Sonne",
+		"Ei":     "Ei",
 		"ab":     "ab",
 		"fing":   "fangen",
-		"finger": "Finger",
+		"Finger": "Finger",
 	}
 
 	tests := []struct {
@@ -101,9 +102,9 @@ func TestFindGrundwortschatzInText(t *testing.T) {
 			expected: []string{"Haus", "Hund", "Katze"},
 		},
 		{
-			name:     "Case insensitive match",
-			text:     "Die SONNE scheint und der hund spielt.",
-			expected: []string{"Hund", "Sonne"},
+			name:     "Nouns need a capital letter",
+			text:     "Die Sonne scheint und der hund spielt.",
+			expected: []string{"Sonne"},
 		},
 		{
 			name:     "No matches",
@@ -158,9 +159,9 @@ func TestFindGrundwortschatzInText(t *testing.T) {
 func TestFindGrundwortschatzInText_Sorting(t *testing.T) {
 	// Setup
 	gwsDict := map[string]string{
-		"zebra":  "Zebra",
-		"apfel":  "Apfel",
-		"maus":   "Maus",
+		"Zebra": "Zebra",
+		"Apfel": "Apfel",
+		"Maus":  "Maus",
 	}
 	text := "Die Zebra, Maus und Apfel sind hier."
 
@@ -178,10 +179,10 @@ func TestFindGrundwortschatzInText_UmlautWordStart(t *testing.T) {
 	// Setup - words starting with an umlaut, as found in the embedded
 	// Grundwortschatz (e.g. "über", "ähnlich", "ändern", "ärgern").
 	gwsDict := map[string]string{
-		"über":    "Über",
-		"ähnlich": "Ähnlich",
-		"ändern":  "Ändern",
-		"ärgern":  "Ärgern",
+		"über":    "über",
+		"ähnlich": "ähnlich",
+		"ändern":  "ändern",
+		"ärgern":  "ärgern",
 	}
 
 	tests := []struct {
@@ -192,17 +193,17 @@ func TestFindGrundwortschatzInText_UmlautWordStart(t *testing.T) {
 		{
 			name:     "umlaut word after whitespace",
 			text:     "Der Hase sprang über den Zaun.",
-			expected: []string{"Über"},
+			expected: []string{"über"},
 		},
 		{
 			name:     "umlaut word at sentence start",
 			text:     "Ähnlich sah es gestern schon aus.",
-			expected: []string{"Ähnlich"},
+			expected: []string{"ähnlich"},
 		},
 		{
 			name:     "multiple umlaut words",
 			text:     "Er wollte nichts ändern, doch das würde ihn nur ärgern.",
-			expected: []string{"Ändern", "Ärgern"},
+			expected: []string{"ändern", "ärgern"},
 		},
 	}
 
@@ -219,7 +220,7 @@ func TestFindGrundwortschatzInText_UmlautWordStart(t *testing.T) {
 func TestFindGrundwortschatzInText_NoDuplicates(t *testing.T) {
 	// Setup
 	gwsDict := map[string]string{
-		"hund": "Hund",
+		"Hund": "Hund",
 	}
 	text := "Der Hund läuft. Der Hund bellt. Die Hunde spielen."
 
@@ -230,6 +231,29 @@ func TestFindGrundwortschatzInText_NoDuplicates(t *testing.T) {
 	expected := []string{"Hund"}
 	if !reflect.DeepEqual(result, expected) {
 		t.Errorf("Expected %v, got %v", expected, result)
+	}
+}
+
+// Against the real list: inflected forms count, other words that merely start
+// with an entry don't.
+func TestFindGrundwortschatzInText_RealList(t *testing.T) {
+	gwsDict := ExtractGrundwortschatzWords(data.GrundwortschatzContent)
+
+	for text, expected := range map[string][]string{
+		"Er spielte, lachte und baute.":        {"bauen", "lachen", "spielen"},
+		"Sie warteten und arbeiteten.":         {"arbeiten", "warten"},
+		"Die kleinen Hunde gingen.":            {"Hund", "gehen", "klein"},
+		"Spielte er? „Kleine Hasen“, rief sie": {"Hase", "klein", "rufen", "spielen"},
+		"Das Spielen war schön.":               {"schön", "spielen"},
+		// "zwei", "weil", "können", "acht", "eins", "Land", "Bett", "Bein", "Ball", "Hand"
+		"Ein Zweig, eine Weile, die Kanne, Achtung, einsam.": {},
+		"Er landete, bettelte beinahe, mit Ballon und Handy": {"Handy"},
+		// Nouns that look like a verb form: "macht", "sucht"
+		"Er hatte die Macht und eine Sucht.": {"haben"},
+	} {
+		if got := FindGrundwortschatzInText(text, gwsDict); !reflect.DeepEqual(got, expected) {
+			t.Errorf("%q: expected %v, got %v", text, expected, got)
+		}
 	}
 }
 

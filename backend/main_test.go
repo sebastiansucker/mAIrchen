@@ -58,6 +58,7 @@ func resetLimits(t *testing.T) {
 	MaxStoryLength = 15
 
 	requestHistory = make(map[string][]time.Time)
+	storiesInProgress = make(map[string]int)
 	globalRequestCount.count = 0
 	globalRequestCount.resetTime = time.Now().Add(24 * time.Hour)
 	dailyCost.cost = 0.0
@@ -272,6 +273,41 @@ func TestCheckRateLimit_AllowsUpToPerIPLimitThenBlocks(t *testing.T) {
 	}
 	if !strings.Contains(msg, "Zu viele Anfragen") {
 		t.Errorf("expected a per-IP rate limit message, got %q", msg)
+	}
+}
+
+func TestCheckRateLimit_RoundsTheWaitUp(t *testing.T) {
+	resetLimits(t)
+
+	rateLimitLock.Lock()
+	for i := 0; i < RateLimitPerIP; i++ {
+		requestHistory["10.0.0.1"] = append(requestHistory["10.0.0.1"], time.Now().Add(30*time.Second-RateLimitWindow))
+	}
+	rateLimitLock.Unlock()
+
+	if _, msg := checkRateLimit("10.0.0.1"); !strings.Contains(msg, "~1 Minuten") {
+		t.Errorf("expected 30 seconds to be announced as ~1 minute, got %q", msg)
+	}
+}
+
+func TestAcquireStorySlot_LimitsStoriesAtOncePerIP(t *testing.T) {
+	resetLimits(t)
+
+	for i := 0; i < maxStoriesAtOnce; i++ {
+		if ok, msg := acquireStorySlot("10.0.0.1"); !ok {
+			t.Fatalf("story %d should have been allowed, got %q", i+1, msg)
+		}
+	}
+	if ok, _ := acquireStorySlot("10.0.0.1"); ok {
+		t.Error("one more story at once should have been refused")
+	}
+	if ok, _ := acquireStorySlot("10.0.0.2"); !ok {
+		t.Error("another IP must not be affected")
+	}
+
+	releaseStorySlot("10.0.0.1")
+	if ok, _ := acquireStorySlot("10.0.0.1"); !ok {
+		t.Error("a finished story should free its slot")
 	}
 }
 
@@ -963,6 +999,14 @@ func TestHandleGenerateStory_ReportsProviderFailureAsInBandErrorEvent(t *testing
 	rateLimitLock.Unlock()
 	if got != 0 {
 		t.Errorf("a failed generation must refund the reserved cost, got dailyCost.cost = %f", got)
+	}
+
+	// The attempt is given back as well: a model outage must not lock readers out.
+	rateLimitLock.Lock()
+	attempts, total, running := len(requestHistory["10.0.0.1"]), globalRequestCount.count, len(storiesInProgress)
+	rateLimitLock.Unlock()
+	if attempts != 0 || total != 0 || running != 0 {
+		t.Errorf("expected no counted attempt and no story in progress, got %d per IP, %d global, %d running", attempts, total, running)
 	}
 }
 
